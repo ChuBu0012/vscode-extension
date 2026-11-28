@@ -1,5 +1,10 @@
 # Changelog
 
+## 0.3.3
+- Improve Visual Studio Marketplace, Open VSX, and AI search discoverability (SEO & AEO):
+  - Expand `package.json` metadata (`displayName`, `description`, and 30 targeted keywords covering AI monitor, Antigravity monitor, Claude Code limits, Codex limits, OpenRouter, DeepSeek, and Cline).
+  - Refresh `README.md` with structured Quick Facts, Marketplace + Open VSX install instructions, provider-level search intent coverage, and natural-language FAQs.
+
 ## 0.3.2
 - Fix Claude Code getting stuck in `unavailable` status after logging back in or renewing subscription:
   - Inspect both macOS Keychain (`Claude Code-credentials`) and `~/.claude/.credentials.json`, picking the newest unexpired token and automatically trying the alternate store when HTTP `401` is returned.

@@ -24,6 +24,9 @@ Build customized, high-utility VS Code extensions for personal use and developer
 2. `quotadeck` (`QuotaDeck — AI Usage & Limits`, renamed from `ai-usage-monitor`): Monitors exact quotas for **Antigravity** (`5h` + `Weekly` via `agy` CLI), **Claude Code** (Anthropic OAuth Usage API), and **Codex** (`~/.codex/auth.json` → `chatgpt.com/backend-api/wham/usage`). Includes global **Left / Used** toggle (`quotadeck.displayMode`), configurable inline **Status Bar Visibility** (`quotadeck.statusBarProviders`), friendly `<= 20%` warning color, Adaptive Backoff Polling (`1x -> 2x -> 4x`, max 30m), Provider-First List/Grid Dashboard with Sort/Filter + collapsible `Usage History`, and `256x256` `resources/icon.png`.
 
 ## Next Steps
+- **Completed (`quotadeck` v0.3.3 — Store SEO & AEO Metadata — 2026-11-29)**:
+  1. Expanded `package.json` `displayName`, `description`, and 30 targeted keywords (`ai-monitor`, `antigravity-monitor`, `claude-limit`, `codex-limit`, etc.).
+  2. Updated `README.md` with Quick Facts, Marketplace + Open VSX installation docs, monitor breakdowns, and AEO FAQ answers.
 - **Completed (`quotadeck` v0.3.2 — Claude OAuth Recovery & Re-check UX — 2026-11-29)**:
   1. Inspects both macOS Keychain (`Claude Code-credentials`) and `~/.claude/.credentials.json`, selects the newest unexpired token via `pickBestClaudeCredentials()`, and retries the alternate credential store automatically on HTTP `401`.
   2. Distinguishes HTTP `401` (OAuth token rejected) vs `403` (subscription/permission inactive) and clears `cachedSnapshot` on auth/subscription failures.

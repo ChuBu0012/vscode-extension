@@ -1,8 +1,8 @@
-# QuotaDeck — AI Usage & Limits
+# QuotaDeck — AI Usage & Limit Monitor
 
-**QuotaDeck** (`pornput-s.quotadeck`) is a lightweight VS Code, Cursor, Windsurf, and Antigravity extension for monitoring **5-hour and weekly AI coding rate limits** alongside **API credit balances** directly in your Status Bar and Dashboard Webview.
+**QuotaDeck** (`pornput-s.quotadeck`) is an **AI monitor** extension for Visual Studio Code, Cursor, Windsurf, Antigravity, and VSCodium that tracks **5-hour and weekly AI coding rate limits**, **session reset countdowns**, **burn-rate pacing**, and **API credit balances** directly in your editor Status Bar and Dashboard.
 
-QuotaDeck tracks **Antigravity**, **Claude Code**, **Codex**, **OpenRouter**, **DeepSeek**, **Cline / ClinePass**, and user-defined **Custom HTTP JSON or CLI endpoints** with zero telemetry and `vscode.SecretStorage` credential encryption.
+Designed as an all-in-one **Antigravity monitor**, **Claude Code limit monitor**, and **Codex rate limit tracker**, QuotaDeck also supports **OpenRouter**, **DeepSeek**, **Cline / ClinePass**, and **Custom HTTP JSON or CLI endpoints** with zero telemetry and encrypted `vscode.SecretStorage` key management.
 
 ---
 
@@ -11,9 +11,10 @@ QuotaDeck tracks **Antigravity**, **Claude Code**, **Codex**, **OpenRouter**, **
 | Attribute | Value |
 |---|---|
 | **Extension ID** | `pornput-s.quotadeck` |
-| **Registry** | [Open VSX (`pornput-s/quotadeck`)](https://open-vsx.org/extension/pornput-s/quotadeck) |
-| **Source Repository** | [github.com/ChuBu0012/vscode-extension](https://github.com/ChuBu0012/vscode-extension) |
-| **Supported Editors** | Antigravity, Cursor, Windsurf, VSCodium, Visual Studio Code `^1.90.0` |
+| **Visual Studio Marketplace** | [QuotaDeck on VS Code Marketplace](https://marketplace.visualstudio.com/items?itemName=pornput-s.quotadeck) |
+| **Open VSX Registry** | [QuotaDeck on Open VSX](https://open-vsx.org/extension/pornput-s/quotadeck) |
+| **Source & Releases** | [github.com/ChuBu0012/vscode-extension](https://github.com/ChuBu0012/vscode-extension) |
+| **Supported Editors** | Visual Studio Code `^1.90.0`, Cursor, Windsurf, Antigravity, VSCodium |
 | **Supported OS** | macOS, Linux, Windows (native and WSL / remote workspaces) |
 | **Telemetry / Tracking** | None (`0` external analytics calls) |
 | **Credential Storage** | Encrypted OS keychain via `vscode.SecretStorage` (never written to `settings.json`) |
@@ -22,37 +23,48 @@ QuotaDeck tracks **Antigravity**, **Claude Code**, **Codex**, **OpenRouter**, **
 
 ## Installation
 
-### Antigravity, Cursor, Windsurf, and VSCodium (Open VSX)
-1. Open the Extensions view (`Cmd+Shift+X` on macOS or `Ctrl+Shift+X` on Windows/Linux).
-2. Search for `QuotaDeck` or `pornput-s.quotadeck`.
-3. Click **Install**.
-
-### Visual Studio Code (via VSIX)
-QuotaDeck is currently published on Open VSX. To install in Microsoft VS Code:
-1. Download the latest `.vsix` package from [Open VSX Versions](https://open-vsx.org/extension/pornput-s/quotadeck).
-2. In VS Code, open Extensions -> click `...` (Views and More Actions) -> **Install from VSIX...**, or run:
+### Visual Studio Code (Marketplace)
+1. Open Extensions (`Cmd+Shift+X` on macOS or `Ctrl+Shift+X` on Windows/Linux).
+2. Search for `QuotaDeck` or `pornput-s.quotadeck`, then click **Install**.
+3. Or install from the terminal:
    ```bash
-   code --install-extension quotadeck-0.2.0.vsix
+   code --install-extension pornput-s.quotadeck
    ```
+
+### Cursor, Windsurf, Antigravity, and VSCodium (Open VSX)
+1. Open the Extensions view in your editor (`Cmd+Shift+X` / `Ctrl+Shift+X`).
+2. Search for `QuotaDeck` or `pornput-s.quotadeck` and click **Install**.
+
+### Manual VSIX Installation
+Download `quotadeck-<version>.vsix` from [GitHub Releases](https://github.com/ChuBu0012/vscode-extension/releases) or [Open VSX Versions](https://open-vsx.org/extension/pornput-s/quotadeck), then install via **Extensions -> `...` -> Install from VSIX...** or:
+```bash
+code --install-extension quotadeck-<version>.vsix
+```
 
 ---
 
-## Supported Providers & Data Sources
+## Supported AI Monitors & Quota Sources
 
 | Provider | What QuotaDeck Tracks | Auth / Discovery | Hidden When Absent |
 |---|---|---|---|
-| **Antigravity** (`agy`) | 5-hour & weekly pool limits (`Gemini`, `Claude`) | Runs `agy /usage` on startup & manual refresh | Yes (`not_connected` when `agy` is missing) |
-| **Claude Code** | 5-hour, weekly, Sonnet & Opus utilization (`api/oauth/usage`) | macOS Keychain or `$CLAUDE_CONFIG_DIR/.credentials.json` (`~/.claude`) | Yes (`not_connected` when not signed in) |
+| **Antigravity** (`agy`) | 5-hour & weekly pool limits (`Gemini`, `Claude & GPT`) | Runs `agy /usage` on startup & refresh | Yes (`not_connected` when `agy` is missing) |
+| **Claude Code** | 5-hour session, 7-day weekly, Sonnet & Opus limits (`api/oauth/usage`) | macOS Keychain (`Claude Code-credentials`) & `$CLAUDE_CONFIG_DIR/.credentials.json` (`~/.claude`) | Yes (`not_connected` when not signed in) |
 | **Codex** | Primary (5h) & secondary (weekly) rate limits (`wham/usage`) | `$CODEX_HOME/auth.json` (`~/.codex/auth.json`) | Yes (`not_connected` when not signed in) |
-| **OpenRouter** | Key credit limit remaining or account credits | API key via `+ Add Agent` (`SecretStorage`) | Yes until connected |
+| **OpenRouter** | Key credit limit remaining or account USD balance | API key via `+ Add Agent` (`SecretStorage`) | Yes until connected |
 | **DeepSeek** | Total balance (`USD` / `CNY`) + optional budget cap `%` | API key via `+ Add Agent` (`SecretStorage`) | Yes until connected |
 | **Cline / ClinePass** | 5h / weekly plan utilization or pay-as-you-go balance | Token via `+ Add Agent` (`SecretStorage`) | Yes until connected |
 | **Custom HTTP / CLI** | Any `https://` or `localhost` JSON API or local CLI command | Guided wizard in `+ Add Agent` or `quotadeck.customProviders` | Shown once configured |
 
-### Local Agent Auto-Detection & Manual Re-Check
-- On editor startup, QuotaDeck checks **Antigravity**, **Claude Code**, and **Codex** automatically.
-- Providers not installed or not signed in on the machine return `not_connected`, remain hidden from the Dashboard to prevent clutter, and are skipped during background auto-polling.
-- If you install or sign in to a local tool later without restarting the IDE, click **`+ Add Agent`** in the Dashboard (or press **`Refresh`**) to re-check it immediately.
+### What Each Monitor Tracks
+- **Antigravity Monitor (`agy`)**: Reads `agy /usage` pool percentages for Gemini and Claude/GPT models, highlights tight weekly vs. 5-hour windows, and estimates burn pacing (`On pace`, `Moderate`, `Fast`).
+- **Claude Code Monitor & Limit Tracker**: Reads official OAuth utilization (`five_hour`, `seven_day`, `seven_day_sonnet`, `seven_day_opus`), picks the newest valid token across macOS Keychain and `~/.claude/.credentials.json`, and automatically retries the alternate store on HTTP `401`.
+- **Codex Limit & Rate-Limit Tracker**: Parses primary and secondary rolling usage windows from `$CODEX_HOME/auth.json` so you know exact remaining Codex quota before hitting a cooldown.
+- **API Credit Monitor (OpenRouter, DeepSeek, Cline, LiteLLM / Custom)**: Tracks live USD/CNY balance with optional user-configured monthly budget caps (`quotadeck.budgets`) to display remaining percentages and low-balance warnings.
+
+### Local Agent Auto-Detection & Quick Re-Check
+- On editor startup, QuotaDeck checks **Antigravity**, **Claude Code**, and **Codex** automatically without requiring separate API keys.
+- Tools not installed or not signed in return `not_connected`, stay hidden from the Dashboard to prevent clutter, and are skipped during background auto-polling.
+- If a session or subscription refreshes after returning `unavailable`, QuotaDeck automatically re-checks on editor focus or lets you click **`Re-check`** directly on the provider card or **`Refresh`** in the Dashboard.
 
 ---
 
@@ -139,20 +151,23 @@ You can configure custom providers through the interactive **`+ Add Agent` -> `C
 
 ## Frequently Asked Questions (FAQ)
 
-### How does QuotaDeck track Antigravity, Claude Code, and Codex without an API key?
-QuotaDeck reads locally authenticated developer tool state already present on your machine: `agy /usage` output for Antigravity, macOS Keychain or `~/.claude/.credentials.json` (`CLAUDE_CONFIG_DIR`) for Claude Code, and `~/.codex/auth.json` (`CODEX_HOME`) for Codex.
+### How do I monitor Claude Code 5-hour and weekly usage limits in VS Code or Cursor?
+Install QuotaDeck (`pornput-s.quotadeck`) and sign in to Claude Code locally. QuotaDeck reads your existing Claude OAuth credentials from macOS Keychain or `~/.claude/.credentials.json` (`CLAUDE_CONFIG_DIR`) and displays live `5h`, `7-day weekly`, `Sonnet`, and `Opus` percentages plus reset countdowns in both the Status Bar and Dashboard without requiring a separate Anthropic Admin key.
 
-### What happens if Claude Code, Codex, or Antigravity is not installed?
-If a local binary or session file is missing on startup, QuotaDeck marks that provider as `not_connected`, hides its card from the Dashboard, and skips it during background auto-polling. If your session token later expires (`401`/`403`), QuotaDeck surfaces an `unavailable` status note prompting you to refresh that tool's login.
+### How does QuotaDeck work as an Antigravity (`agy`) monitor and Codex limit tracker?
+For **Antigravity**, QuotaDeck invokes `agy /usage` asynchronously to report remaining percentages and burn pacing across Gemini and Claude/GPT pools. For **OpenAI Codex**, QuotaDeck reads `$CODEX_HOME/auth.json` (`~/.codex/auth.json`) and queries `wham/usage` for both the 5-hour primary window and weekly secondary window.
+
+### What happens when a Claude Code session token or subscription expires (`401` / `403`)?
+If Claude Code returns HTTP `401` (OAuth token expired or revoked) or HTTP `403` (subscription inactive), QuotaDeck clears stale cached quota data and marks the card `unavailable` with the reason code. Once you open Claude Code and send a prompt or renew your subscription, QuotaDeck automatically recovers across macOS Keychain and `~/.claude/.credentials.json` when you focus VS Code, click **`Re-check`** on the card, or click **`Refresh`**.
+
+### Where can I install QuotaDeck (VS Code Marketplace vs. Open VSX)?
+QuotaDeck (`pornput-s.quotadeck`) is published on both the **Visual Studio Code Marketplace** (for Microsoft VS Code) and the **Open VSX Registry** (for Cursor, Windsurf, Antigravity, and VSCodium). You can also install `.vsix` packages directly from GitHub Releases.
 
 ### Where are my API keys and bearer tokens stored?
-All API keys for OpenRouter, DeepSeek, Cline, and custom endpoints are encrypted inside `vscode.SecretStorage`. QuotaDeck never writes keys into `settings.json`, workspace files, or output logs.
+All API keys for OpenRouter, DeepSeek, Cline, and custom endpoints are encrypted inside `vscode.SecretStorage` (backed by your OS keychain). QuotaDeck never writes credentials into `settings.json`, workspace files, or output logs.
 
-### Why doesn't QuotaDeck show up in Microsoft VS Code Marketplace search?
-QuotaDeck is currently published on the **Open VSX Registry** (`pornput-s.quotadeck`), which powers Cursor, Windsurf, Antigravity, and VSCodium. Microsoft VS Code uses a separate Marketplace; download the `.vsix` file from Open VSX and install it with **Install from VSIX...** or `code --install-extension`.
-
-### Can I monitor custom LLM proxies, company gateways, or local quota scripts?
-Yes. Click **`+ Add Agent`** -> **`Custom HTTP / CLI Endpoint`** in the Dashboard (or add an entry to `quotadeck.customProviders`) to extract quotas or USD balances from any JSON API (`https://` or `localhost`) or local CLI command using a JSON dot-path.
+### Can I monitor custom LLM proxies, LiteLLM gateways, or local CLI quota scripts?
+Yes. Click **`+ Add Agent`** -> **`Custom HTTP / CLI Endpoint`** in the Dashboard (or add an entry to `quotadeck.customProviders`) to extract remaining percentages, consumed percentages, or USD balances from any `https://` or `localhost` JSON endpoint or local CLI command using a safe JSON dot-path.
 
 ---
 
