@@ -27,10 +27,33 @@ export interface ClaudeUsageApiResponse {
   seven_day_opus?: ClaudeOAuthWindow | null;
 }
 
-interface ClaudeCredentials {
+export interface ClaudeCredentials {
   accessToken: string;
   expiresAt?: number;
   subscriptionType?: string;
+}
+
+function isTokenExpired(creds: ClaudeCredentials, nowMs = Date.now()): boolean {
+  return typeof creds.expiresAt === 'number' && creds.expiresAt > 0 && nowMs >= creds.expiresAt;
+}
+
+export function pickBestClaudeCredentials(
+  candidates: Array<ClaudeCredentials | null | undefined>,
+  nowMs = Date.now()
+): ClaudeCredentials | null {
+  const valid = candidates.filter((c): c is ClaudeCredentials => Boolean(c?.accessToken));
+  if (valid.length === 0) {
+    return null;
+  }
+
+  const unexpired = valid.filter((c) => !isTokenExpired(c, nowMs));
+  if (unexpired.length > 0) {
+    unexpired.sort((a, b) => (b.expiresAt ?? 0) - (a.expiresAt ?? 0));
+    return unexpired[0];
+  }
+
+  const sortedExpired = [...valid].sort((a, b) => (b.expiresAt ?? 0) - (a.expiresAt ?? 0));
+  return sortedExpired[0];
 }
 
 function toRemainingPct(utilization: unknown): number | undefined {
@@ -149,19 +172,30 @@ async function readCredentialsFromFile(): Promise<ClaudeCredentials | null> {
   }
 }
 
-async function defaultLoadCredentials(): Promise<ClaudeCredentials | null> {
+async function defaultLoadAllCredentials(): Promise<ClaudeCredentials[]> {
   if (process.platform === 'darwin') {
-    const kc = await readCredentialsFromMacKeychain();
-    if (kc && (!kc.expiresAt || Date.now() < kc.expiresAt)) {
-      return kc;
+    const [kc, fileCreds] = await Promise.all([
+      readCredentialsFromMacKeychain(),
+      readCredentialsFromFile(),
+    ]);
+    const list: ClaudeCredentials[] = [];
+    const seenTokens = new Set<string>();
+    const best = pickBestClaudeCredentials([kc, fileCreds]);
+    for (const c of [best, kc, fileCreds]) {
+      if (c && c.accessToken && !seenTokens.has(c.accessToken)) {
+        seenTokens.add(c.accessToken);
+        list.push(c);
+      }
     }
-    const fileCreds = await readCredentialsFromFile();
-    if (fileCreds) {
-      return fileCreds;
-    }
-    return kc;
+    return list;
   }
-  return readCredentialsFromFile();
+  const fileCreds = await readCredentialsFromFile();
+  return fileCreds ? [fileCreds] : [];
+}
+
+async function defaultLoadCredentials(): Promise<ClaudeCredentials | null> {
+  const all = await defaultLoadAllCredentials();
+  return all[0] ?? null;
 }
 
 async function defaultFetchUsageApi(accessToken: string): Promise<ClaudeUsageApiResponse> {
@@ -191,18 +225,29 @@ async function defaultFetchUsageApi(accessToken: string): Promise<ClaudeUsageApi
 
 export interface ClaudeCodeProviderOptions {
   loadCredentials?: () => Promise<ClaudeCredentials | null>;
+  loadAllCredentials?: () => Promise<ClaudeCredentials[]>;
   fetchUsageApi?: (accessToken: string) => Promise<ClaudeUsageApiResponse>;
 }
 
 export class ClaudeCodeProvider implements QuotaProvider {
   readonly id = 'claude';
-  private readonly loadCredentials: () => Promise<ClaudeCredentials | null>;
+  private readonly loadAllCredentials: () => Promise<ClaudeCredentials[]>;
   private readonly fetchUsageApi: (accessToken: string) => Promise<ClaudeUsageApiResponse>;
   private cachedSnapshot: ProviderSnapshot | null = null;
   private inFlight: Promise<ProviderSnapshot> | null = null;
 
   constructor(options?: ClaudeCodeProviderOptions) {
-    this.loadCredentials = options?.loadCredentials ?? defaultLoadCredentials;
+    if (options?.loadAllCredentials) {
+      this.loadAllCredentials = options.loadAllCredentials;
+    } else if (options?.loadCredentials) {
+      const single = options.loadCredentials;
+      this.loadAllCredentials = async () => {
+        const c = await single();
+        return c ? [c] : [];
+      };
+    } else {
+      this.loadAllCredentials = defaultLoadAllCredentials;
+    }
     this.fetchUsageApi = options?.fetchUsageApi ?? defaultFetchUsageApi;
   }
 
@@ -220,8 +265,9 @@ export class ClaudeCodeProvider implements QuotaProvider {
 
   private async performFetch(): Promise<ProviderSnapshot> {
     try {
-      const creds = await this.loadCredentials();
-      if (!creds) {
+      const candidates = await this.loadAllCredentials();
+      if (candidates.length === 0) {
+        this.cachedSnapshot = null;
         return {
           id: this.id,
           shortCode: 'CL',
@@ -233,7 +279,10 @@ export class ClaudeCodeProvider implements QuotaProvider {
         };
       }
 
-      if (typeof creds.expiresAt === 'number' && creds.expiresAt > 0 && Date.now() >= creds.expiresAt) {
+      const nowMs = Date.now();
+      const unexpired = candidates.filter((c) => !isTokenExpired(c, nowMs));
+      if (unexpired.length === 0) {
+        this.cachedSnapshot = null;
         return {
           id: this.id,
           shortCode: 'CL',
@@ -241,29 +290,44 @@ export class ClaudeCodeProvider implements QuotaProvider {
           status: 'unavailable',
           sourceKind: 'Unavailable',
           pools: [],
-          note: 'Claude OAuth token expired — open Claude Code to refresh',
+          note: 'Claude OAuth token expired — open Claude Code & send a prompt, then Re-check',
         };
       }
 
-      const data = await this.fetchUsageApi(creds.accessToken);
-      const pools = parseClaudeUsageResponse(data, creds.subscriptionType);
-      if (pools.length === 0) {
-        throw new Error('Claude usage API returned no quota windows');
+      let lastErr: unknown;
+      for (const creds of unexpired) {
+        try {
+          const data = await this.fetchUsageApi(creds.accessToken);
+          const pools = parseClaudeUsageResponse(data, creds.subscriptionType);
+          if (pools.length === 0) {
+            throw new Error('Claude usage API returned no quota windows');
+          }
+
+          const snapshot: ProviderSnapshot = {
+            id: this.id,
+            shortCode: 'CL',
+            name: 'Claude Code',
+            status: 'live',
+            sourceKind: 'Exact',
+            pools,
+          };
+          this.cachedSnapshot = snapshot;
+          return snapshot;
+        } catch (err) {
+          lastErr = err;
+          const status = (err as { status?: number })?.status;
+          if (status === 401) {
+            continue;
+          }
+          throw err;
+        }
       }
 
-      const snapshot: ProviderSnapshot = {
-        id: this.id,
-        shortCode: 'CL',
-        name: 'Claude Code',
-        status: 'live',
-        sourceKind: 'Exact',
-        pools,
-      };
-      this.cachedSnapshot = snapshot;
-      return snapshot;
+      throw lastErr;
     } catch (err) {
       const status = (err as { status?: number })?.status;
-      if (status === 401 || status === 403) {
+      if (status === 401) {
+        this.cachedSnapshot = null;
         return {
           id: this.id,
           shortCode: 'CL',
@@ -271,7 +335,19 @@ export class ClaudeCodeProvider implements QuotaProvider {
           status: 'unavailable',
           sourceKind: 'Unavailable',
           pools: [],
-          note: 'Claude OAuth token expired — open Claude Code to refresh',
+          note: 'Claude OAuth token rejected (401) — open Claude Code & send a prompt, then Re-check',
+        };
+      }
+      if (status === 403) {
+        this.cachedSnapshot = null;
+        return {
+          id: this.id,
+          shortCode: 'CL',
+          name: 'Claude Code',
+          status: 'unavailable',
+          sourceKind: 'Unavailable',
+          pools: [],
+          note: 'Claude subscription or permission inactive (403) — check your Claude plan/login',
         };
       }
       if (this.cachedSnapshot) {

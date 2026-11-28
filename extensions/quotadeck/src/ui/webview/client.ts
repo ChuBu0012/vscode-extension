@@ -703,6 +703,7 @@ function renderAll(): void {
 
   const isKeyProvider = (id: string): boolean => id === 'openrouter' || id === 'deepseek' || id === 'cline';
   const isCustomProvider = (id: string): boolean => id.startsWith('custom:');
+  const isLocalProvider = (id: string): boolean => id === 'agy' || id === 'claude' || id === 'codex';
 
   const providerScoped = activeProviderFilter === 'all'
     ? visibleSnapshots
@@ -720,8 +721,9 @@ function renderAll(): void {
       ? 'Not yet configured'
       : (p.note || (p.status === 'not_connected' ? 'Connect API key to enable' : 'Unavailable'));
     const isBusyConnect = Boolean(pendingAction && pendingAction.type === 'connect' && pendingAction.providerId === p.id);
-    const actionHtml = p.requiresConnect
-      ? '<button type="button" class="btn-ghost" data-connect-provider="' + esc(p.id) + '"' + (isBusyConnect ? ' disabled' : '') + '>' + (isBusyConnect ? 'Connecting...' : 'Connect') + '</button>'
+    const canRecheckLocal = p.status === 'unavailable' && isLocalProvider(p.id);
+    const actionHtml = (p.requiresConnect || canRecheckLocal)
+      ? '<button type="button" class="btn-ghost" data-connect-provider="' + esc(p.id) + '"' + (isBusyConnect ? ' disabled' : '') + '>' + (isBusyConnect ? 'Checking...' : (canRecheckLocal ? 'Re-check' : 'Connect')) + '</button>'
       : '<span class="badge-soon">' + esc(badge) + '</span>';
     blocks.push(
       '<div class="provider-block">' +
@@ -827,8 +829,8 @@ function renderAll(): void {
         if (!pid) return;
         pendingAction = { type: 'connect', providerId: pid };
         (btn as HTMLButtonElement).disabled = true;
-        btn.textContent = 'Connecting...';
-        setActionNotice('Connecting ' + pid + '...');
+        btn.textContent = pid === 'agy' || pid === 'claude' || pid === 'codex' ? 'Checking...' : 'Connecting...';
+        setActionNotice('Checking ' + pid + '...');
         vscode.postMessage({ command: 'connectProvider', providerId: pid });
       });
     });

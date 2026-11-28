@@ -1,5 +1,9 @@
 import { describe, expect, it } from 'bun:test';
-import { ClaudeCodeProvider, parseClaudeUsageResponse } from '../src/providers/claudeProvider';
+import {
+  ClaudeCodeProvider,
+  parseClaudeUsageResponse,
+  pickBestClaudeCredentials,
+} from '../src/providers/claudeProvider';
 import { MonitorConfig } from '../src/types';
 
 const defaultConfig: MonitorConfig = {
@@ -73,7 +77,61 @@ describe('ClaudeCodeProvider & parseClaudeUsageResponse', () => {
     });
     const s2 = await expired.fetchSnapshot(defaultConfig);
     expect(s2.status).toBe('unavailable');
-    expect(s2.note).toContain('expired');
+    expect(s2.note).toContain('401');
+  });
+
+  it('picks newest unexpired credentials via pickBestClaudeCredentials', () => {
+    const now = 1_000_000;
+    expect(pickBestClaudeCredentials([], now)).toBeNull();
+    expect(
+      pickBestClaudeCredentials([{ accessToken: 'old-expired', expiresAt: now - 1000 }], now)?.accessToken
+    ).toBe('old-expired');
+
+    const picked = pickBestClaudeCredentials(
+      [
+        { accessToken: 'stale-expired', expiresAt: now - 5000 },
+        { accessToken: 'older-valid', expiresAt: now + 60_000 },
+        { accessToken: 'newer-valid', expiresAt: now + 120_000 },
+      ],
+      now
+    );
+    expect(picked?.accessToken).toBe('newer-valid');
+  });
+
+  it('falls back to alternate credential store on HTTP 401 and clears cache on 403', async () => {
+    const provider = new ClaudeCodeProvider({
+      loadAllCredentials: async () => [
+        { accessToken: 'revoked-keychain-tok', expiresAt: Date.now() + 60_000 },
+        { accessToken: 'fresh-file-tok', expiresAt: Date.now() + 120_000 },
+      ],
+      fetchUsageApi: async (token) => {
+        if (token === 'revoked-keychain-tok') {
+          const err = new Error('HTTP 401');
+          (err as { status?: number }).status = 401;
+          throw err;
+        }
+        return {
+          five_hour: { utilization: 25, resets_at: '2026-04-01T15:00:00Z' },
+        };
+      },
+    });
+
+    const recovered = await provider.fetchSnapshot(defaultConfig);
+    expect(recovered.status).toBe('live');
+    expect(recovered.pools[0].remainingPct).toBe(75);
+
+    const subExpired = new ClaudeCodeProvider({
+      loadAllCredentials: async () => [{ accessToken: 'valid-tok', expiresAt: Date.now() + 60_000 }],
+      fetchUsageApi: async () => {
+        const err = new Error('HTTP 403');
+        (err as { status?: number }).status = 403;
+        throw err;
+      },
+    });
+    const s403 = await subExpired.fetchSnapshot(defaultConfig);
+    expect(s403.status).toBe('unavailable');
+    expect(s403.note).toContain('403');
+    expect(s403.note).toContain('subscription');
   });
 
   it('falls back to cached snapshot on transient API failure', async () => {

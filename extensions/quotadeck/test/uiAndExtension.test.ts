@@ -834,6 +834,49 @@ describe('StatusBarController & DashboardPanel & extension.ts', () => {
     panel.dispose();
   });
 
+  it('renders Re-check button on unavailable local provider cards and sends connectProvider', () => {
+    const panel = new DashboardPanel({
+      onRefresh: async () => {},
+      onClearHistory: async () => {},
+      onUpdateConfig: async () => {},
+    });
+
+    const unavailableClaude: ProviderSnapshot = {
+      id: 'claude',
+      shortCode: 'CL',
+      name: 'Claude Code',
+      status: 'unavailable',
+      sourceKind: 'Unavailable',
+      note: 'Claude OAuth token rejected (401) — open Claude Code & send a prompt, then Re-check',
+      pools: [],
+    };
+
+    panel.show([unavailableClaude], [], sampleConfig);
+    const dom = createMockDom(lastCreatedPanel!.webview.html);
+    dom.mockWindow.dispatchMessage({
+      command: 'state',
+      payload: {
+        snapshots: [unavailableClaude],
+        history: [],
+        config: sampleConfig,
+        updatedAt: '00:00:00',
+      },
+    });
+
+    const breakdownEl = dom.elements.get('quotaBreakdown')!;
+    expect(breakdownEl.innerHTML).toContain('Re-check');
+    const recheckBtn = breakdownEl.querySelectorAll('[data-connect-provider="claude"]')[0];
+    expect(recheckBtn).toBeDefined();
+
+    recheckBtn.dispatch('click');
+    expect(recheckBtn.textContent).toBe('Checking...');
+    expect(recheckBtn.disabled).toBe(true);
+    expect(dom.elements.get('actionNotice')!.textContent).toContain('Checking claude...');
+    expect(dom.sentMessages).toContainEqual({ command: 'connectProvider', providerId: 'claude' });
+
+    panel.dispose();
+  });
+
   it('extension activate() wires commands and disposes cleanly', async () => {
     const tmpStorage = await fs.mkdtemp(path.join(os.tmpdir(), 'ai-usage-ext-'));
     tempDirs.push(tmpStorage);

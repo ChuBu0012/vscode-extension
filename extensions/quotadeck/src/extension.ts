@@ -88,6 +88,13 @@ export function activate(context: vscode.ExtensionContext): void {
       pendingRecordHistory = true;
     }
     if (activeRefreshPromise) {
+      if (isManual) {
+        skippedLocalProviderIds.clear();
+        await activeRefreshPromise;
+        if (!disposed) {
+          return refreshAll(recordHistory, true);
+        }
+      }
       return activeRefreshPromise;
     }
 
@@ -292,7 +299,11 @@ export function activate(context: vscode.ExtensionContext): void {
       if (!state.focused) {
         return;
       }
-      if (Date.now() - lastRefreshCompletedMs >= currentPollDelayMs) {
+      const hasUnavailableLocal = latestSnapshots.some(
+        (s) => LOCAL_PROVIDER_IDS.has(s.id) && s.status === 'unavailable'
+      );
+      const elapsed = Date.now() - lastRefreshCompletedMs;
+      if (elapsed >= currentPollDelayMs || (hasUnavailableLocal && elapsed >= 5000)) {
         void refreshAll(true, false);
       }
     })

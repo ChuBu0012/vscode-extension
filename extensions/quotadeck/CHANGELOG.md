@@ -1,5 +1,12 @@
 # Changelog
 
+## 0.3.2
+- Fix Claude Code getting stuck in `unavailable` status after logging back in or renewing subscription:
+  - Inspect both macOS Keychain (`Claude Code-credentials`) and `~/.claude/.credentials.json`, picking the newest unexpired token and automatically trying the alternate store when HTTP `401` is returned.
+  - Distinguish HTTP `401` (OAuth token rejected) from `403` (subscription/permission inactive) and clear stale cached snapshots on auth/subscription failures.
+  - Ensure manual `Refresh` runs a fresh check after any in-flight poll completes instead of coalescing onto stale results, and auto-recheck on VS Code window focus when local providers (`agy`, `claude`, `codex`) are `unavailable`.
+  - Add a `Re-check` action button directly on `unavailable` local provider cards in the Dashboard.
+
 ## 0.3.1
 
 - Added **Auto-Reload Selector (`30s`, `1m`, `5m`, `10m`)** and **Smart Poll Toggle** directly in the Dashboard header (`quotadeck.pollingIntervalSeconds` minimum lowered to `30s`, added `quotadeck.smartPolling`).

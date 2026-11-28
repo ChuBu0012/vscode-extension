@@ -24,9 +24,13 @@ Build customized, high-utility VS Code extensions for personal use and developer
 2. `quotadeck` (`QuotaDeck — AI Usage & Limits`, renamed from `ai-usage-monitor`): Monitors exact quotas for **Antigravity** (`5h` + `Weekly` via `agy` CLI), **Claude Code** (Anthropic OAuth Usage API), and **Codex** (`~/.codex/auth.json` → `chatgpt.com/backend-api/wham/usage`). Includes global **Left / Used** toggle (`quotadeck.displayMode`), configurable inline **Status Bar Visibility** (`quotadeck.statusBarProviders`), friendly `<= 20%` warning color, Adaptive Backoff Polling (`1x -> 2x -> 4x`, max 30m), Provider-First List/Grid Dashboard with Sort/Filter + collapsible `Usage History`, and `256x256` `resources/icon.png`.
 
 ## Next Steps
+- **Completed (`quotadeck` v0.3.2 — Claude OAuth Recovery & Re-check UX — 2026-11-29)**:
+  1. Inspects both macOS Keychain (`Claude Code-credentials`) and `~/.claude/.credentials.json`, selects the newest unexpired token via `pickBestClaudeCredentials()`, and retries the alternate credential store automatically on HTTP `401`.
+  2. Distinguishes HTTP `401` (OAuth token rejected) vs `403` (subscription/permission inactive) and clears `cachedSnapshot` on auth/subscription failures.
+  3. Prevents manual `Refresh` from coalescing onto a stale in-flight `activeRefreshPromise`, adds focus-based re-check for `unavailable` local providers, and renders a `Re-check` button on `unavailable` local provider cards in the Dashboard.
 - **Completed (`quotadeck` v0.3.1 — Smart Reload, Mini Donut & Clean Controls — 2026-11-27)**:
   1. Added Dashboard `Reload: 30s / 1m / 5m / 10m` selector (`#pollIntervalSelect`, min `30s`) + `Smart` toggle (`#smartPollBtn`, `quotadeck.smartPolling`) and live `#updatedAt` status (`Active 1m (Smart)` / `Auto 5m` / `Idle 10m` / `Fixed 30s`).
   2. Implemented `hasQuotaOrBalanceDrop` & `computeSmartPollDelay` (`1m` burst on drop, 3-poll quiet cooldown, then baseline + `1x -> 2x -> 4x` backoff).
   3. Refined UI restraint: minimal borderless `18px` Weekly mini donut rings, chart-only semantic colors, and removed `#limitSortSelect` + `#statusFilterChips`.
   4. Configured `.github/workflows/release.yml` for Visual Studio Marketplace Trusted Publishing (`id-token: write` + `vsce publish --oidc`) and created `.agents/skills/vscode-publishing/SKILL.md`.
-- **Planned (Upcoming)**: Monitor `quotadeck-v0.3.1` GitHub Release & Marketplace OIDC publish; optional Wave 2 providers or 1-click custom endpoint presets later.
+- **Planned (Upcoming)**: Verify `quotadeck-v0.3.2` GitHub Release, Marketplace OIDC, and Open VSX active state; optional Wave 2 providers or 1-click custom endpoint presets later.
