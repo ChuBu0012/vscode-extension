@@ -23,11 +23,15 @@ export function readMonitorConfig(): MonitorConfig {
   const rawSmart = cfg.get<unknown>('smartPolling', true);
   const smartPolling = typeof rawSmart === 'boolean' ? rawSmart : true;
 
+  const rawWarnWeekly = cfg.get<unknown>('statusBarWarnOnWeekly', true);
+  const statusBarWarnOnWeekly = typeof rawWarnWeekly === 'boolean' ? rawWarnWeekly : true;
+
   return {
     pollingIntervalSeconds: sanitizePollingInterval(cfg.get<unknown>('pollingIntervalSeconds', 300), 300),
     smartPolling,
     displayMode,
     statusBarProviders,
+    statusBarWarnOnWeekly,
     lowThresholdPct: sanitizeLowThresholdPct(cfg.get<unknown>('lowThresholdPct', 20), 20),
     lowBalanceUsd: sanitizeLowBalanceUsd(cfg.get<unknown>('lowBalanceUsd', 1), 1),
     budgets: sanitizeBudgets(cfg.get<unknown>('budgets', {})),

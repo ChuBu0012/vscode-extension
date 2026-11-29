@@ -69,6 +69,7 @@ export class StatusBarController implements vscode.Disposable {
     const isUsed = mode === 'used';
     const unit = isUsed ? 'used' : 'left';
     const enabledKeys = new Set<StatusBarProviderKey>(config?.statusBarProviders ?? DEFAULT_SB_KEYS);
+    const warnOnWeekly = config?.statusBarWarnOnWeekly !== false;
     const lowPct = typeof config?.lowThresholdPct === 'number' ? config.lowThresholdPct : 20;
     const lowBal = typeof config?.lowBalanceUsd === 'number' ? config.lowBalanceUsd : 1;
 
@@ -88,8 +89,16 @@ export class StatusBarController implements vscode.Disposable {
         const tag = getStatusBarTag(sbKey, snap.shortCode);
         if (typeof pool.remainingPct === 'number') {
           hasAnyPctPart = true;
-          statusParts.push(`${tag} ${fmtVal(pool.remainingPct)}%`);
-          if (pool.remainingPct <= lowPct) {
+          const weeklyLow = warnOnWeekly && typeof pool.weeklyPct === 'number' && pool.weeklyPct <= lowPct;
+          const showWeeklyBadge =
+            weeklyLow &&
+            typeof pool.fiveHourPct === 'number' &&
+            pool.weeklyPct !== pool.remainingPct;
+          const partText = showWeeklyBadge
+            ? `${tag} ${fmtVal(pool.remainingPct)}% · W${fmtVal(pool.weeklyPct!)}%`
+            : `${tag} ${fmtVal(pool.remainingPct)}%`;
+          statusParts.push(partText);
+          if (pool.remainingPct <= lowPct || weeklyLow) {
             hasWarning = true;
           }
         } else if (typeof pool.balanceAmount === 'number') {

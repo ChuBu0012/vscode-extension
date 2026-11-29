@@ -83,6 +83,7 @@ export interface MonitorConfig {
   smartPolling?: boolean;
   displayMode: QuotaDisplayMode;
   statusBarProviders: StatusBarProviderKey[];
+  statusBarWarnOnWeekly?: boolean;
   lowThresholdPct?: number;
   lowBalanceUsd?: number;
   budgets?: BudgetConfig;

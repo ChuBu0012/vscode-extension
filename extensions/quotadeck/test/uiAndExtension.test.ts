@@ -375,11 +375,11 @@ describe('StatusBarController & DashboardPanel & extension.ts', () => {
       },
     ];
 
-    sb.update(allLive, { ...sampleConfig, displayMode: 'remaining', statusBarProviders: ['agy-gemini', 'claude', 'codex'] });
+    sb.update(allLive, { ...sampleConfig, displayMode: 'remaining', statusBarProviders: ['agy-gemini', 'claude', 'codex'], statusBarWarnOnWeekly: false });
     expect(lastCreatedStatusBarItem?.text).toBe('$(warning) AGY: G 93% | CL 55% | CX 0%');
 
     // Hiding codex from statusBarProviders removes CX and clears warning color
-    sb.update(allLive, { ...sampleConfig, displayMode: 'used', statusBarProviders: ['agy-gemini', 'claude'] });
+    sb.update(allLive, { ...sampleConfig, displayMode: 'used', statusBarProviders: ['agy-gemini', 'claude'], statusBarWarnOnWeekly: false });
     expect(lastCreatedStatusBarItem?.text).toBe('$(pulse) AGY: G 7% | CL 45% (used)');
     expect(lastCreatedStatusBarItem?.backgroundColor).toBeUndefined();
 
@@ -966,5 +966,47 @@ describe('StatusBarController & DashboardPanel & extension.ts', () => {
     expect(isAllowedExternalUrl('http://github.com/ChuBu0012/vscode-extension')).toBe(false);
     expect(isAllowedExternalUrl('https://evil.example.com/phish')).toBe(false);
     expect(isAllowedExternalUrl('javascript:alert(1)')).toBe(false);
+  });
+
+  it('StatusBarController warns with · W% when weeklyPct <= lowPct and honors statusBarWarnOnWeekly', () => {
+    const sb = new StatusBarController();
+    const snap: ProviderSnapshot = {
+      id: 'agy',
+      shortCode: 'AG',
+      name: 'Antigravity',
+      status: 'live',
+      sourceKind: 'Exact',
+      pools: [
+        {
+          id: 'agy-gemini',
+          name: 'Gemini Models',
+          remainingPct: 91,
+          fiveHourPct: 91,
+          weeklyPct: 17,
+        },
+      ],
+    };
+
+    sb.update([snap], {
+      pollingIntervalSeconds: 300,
+      displayMode: 'remaining',
+      statusBarProviders: ['agy-gemini'],
+      lowThresholdPct: 20,
+      statusBarWarnOnWeekly: true,
+    });
+    expect(lastCreatedStatusBarItem!.text).toContain('$(warning) AGY: G 91% · W17%');
+    expect(lastCreatedStatusBarItem!.backgroundColor).toBeDefined();
+
+    sb.update([snap], {
+      pollingIntervalSeconds: 300,
+      displayMode: 'remaining',
+      statusBarProviders: ['agy-gemini'],
+      lowThresholdPct: 20,
+      statusBarWarnOnWeekly: false,
+    });
+    expect(lastCreatedStatusBarItem!.text).toBe('$(pulse) AGY: G 91%');
+    expect(lastCreatedStatusBarItem!.backgroundColor).toBeUndefined();
+
+    sb.dispose();
   });
 });

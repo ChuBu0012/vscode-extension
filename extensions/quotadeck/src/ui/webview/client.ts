@@ -95,6 +95,7 @@ interface DashboardStatePayload {
     pollingIntervalSeconds?: number;
     smartPolling?: boolean;
     statusBarProviders?: string[];
+    statusBarWarnOnWeekly?: boolean;
     lowThresholdPct?: number;
     lowBalanceUsd?: number;
   };
@@ -225,11 +226,56 @@ if (historyWindowSelect) {
 
 const copySummaryBtn = document.getElementById('copySummaryBtn') as HTMLButtonElement | null;
 if (copySummaryBtn) {
-  copySummaryBtn.addEventListener('click', () => {
+  copySummaryBtn.addEventListener('click', (ev) => {
+    if (ev && typeof ev.stopPropagation === 'function') ev.stopPropagation();
     if (copySummaryBtn.disabled) return;
     copySummaryBtn.disabled = true;
     setActionNotice('Copying summary...');
     vscode.postMessage({ command: 'copySummary' });
+  });
+}
+
+const settingsMenuWrap = document.getElementById('settingsMenuWrap');
+const settingsMenuBtn = document.getElementById('settingsMenuBtn') as HTMLButtonElement | null;
+const settingsDropdown = document.getElementById('settingsDropdown');
+const warnWeeklyToggle = document.getElementById('warnWeeklyToggle') as HTMLButtonElement | null;
+const warnWeeklyDesc = document.getElementById('warnWeeklyDesc');
+
+const setSettingsOpen = (open: boolean): void => {
+  if (!settingsDropdown || !settingsMenuBtn) return;
+  settingsDropdown.hidden = !open;
+  settingsMenuBtn.setAttribute('aria-expanded', open ? 'true' : 'false');
+};
+
+if (settingsMenuBtn && settingsDropdown) {
+  settingsMenuBtn.addEventListener('click', (ev) => {
+    ev.stopPropagation();
+    setSettingsOpen(settingsDropdown.hidden);
+  });
+  if (typeof document.addEventListener === 'function') {
+    document.addEventListener('click', (ev) => {
+      if (!settingsDropdown.hidden && settingsMenuWrap && !settingsMenuWrap.contains(ev.target as Node)) {
+        setSettingsOpen(false);
+      }
+    });
+    document.addEventListener('keydown', (ev) => {
+      if (ev.key === 'Escape' && !settingsDropdown.hidden) {
+        setSettingsOpen(false);
+      }
+    });
+  }
+}
+
+if (warnWeeklyToggle) {
+  warnWeeklyToggle.addEventListener('click', () => {
+    const currentVal = lastPayload?.config?.statusBarWarnOnWeekly !== false;
+    const nextVal = !currentVal;
+    if (lastPayload) {
+      lastPayload.config = { ...(lastPayload.config || {}), statusBarWarnOnWeekly: nextVal };
+    }
+    warnWeeklyToggle.classList.toggle('active', nextVal);
+    warnWeeklyToggle.setAttribute('aria-checked', nextVal ? 'true' : 'false');
+    vscode.postMessage({ command: 'updateConfig', key: 'statusBarWarnOnWeekly', value: nextVal });
   });
 }
 
@@ -629,6 +675,15 @@ function renderAll(): void {
   if (smartPollBtn) {
     smartPollBtn.classList.toggle('active', smartEnabled);
     smartPollBtn.setAttribute('aria-pressed', smartEnabled ? 'true' : 'false');
+  }
+  if (warnWeeklyToggle) {
+    const warnWeeklyEnabled = config?.statusBarWarnOnWeekly !== false;
+    warnWeeklyToggle.classList.toggle('active', warnWeeklyEnabled);
+    warnWeeklyToggle.setAttribute('aria-checked', warnWeeklyEnabled ? 'true' : 'false');
+  }
+  if (warnWeeklyDesc) {
+    const lowPct = typeof config?.lowThresholdPct === 'number' ? config.lowThresholdPct : 20;
+    warnWeeklyDesc.textContent = `Auto · W% when Weekly <= ${lowPct}%`;
   }
 
   const ps = lastPayload.pollStatus;

@@ -7,8 +7,11 @@
 - **1-Click API / Gateway Presets**:
   - Added built-in preset wizard in `+ Add Agent` for **LiteLLM Proxy**, **OpenAI Platform Costs**, **Anthropic Admin Usage**, **Groq Rate-Limit Headers**, and **Together AI Rate-Limit Headers** with zero manual JSONPath setup.
   - Extended `CustomProviderConfig` with HTTP response header extraction (`valueSource: 'header'`, `headerName`, `limitHeaderName`, `resetHeaderName`) and safe UTC URL date templates (`{{TODAY_ISO}}`, `{{TOMORROW_ISO}}`, `{{MONTH_START_ISO}}`, `{{MONTH_START_UNIX}}`).
+- **Status Bar Weekly Warning & Settings Menu**:
+  - Added `quotadeck.statusBarWarnOnWeekly` (default: `true`): automatically appends `· W{pct}%` and triggers the Status Bar warning highlight when Weekly quota drops at or below `lowThresholdPct` (`20%`), even when 5-hour quota is still high, while keeping the Status Bar clean when Weekly is healthy.
+  - Added a Settings Gear dropdown in the Dashboard topbar with a `Warn on Low Weekly` pill toggle switch.
 - **Store Growth & Passive Share UX**:
-  - Added `Copy Summary` (`quotadeck.copySummary` + Dashboard footer) to copy a sanitized Markdown quota snapshot with zero secrets or file paths.
+  - Added `Copy Summary` (`quotadeck.copySummary` + `Usage History` header) to copy a sanitized Markdown quota snapshot with zero secrets or file paths.
   - Added passive Dashboard footer links (`Rate on Marketplace`, `Rate on Open VSX`, `GitHub`) protected by a strict `https://` host allowlist.
   - Added 4 Store screenshots (`docs/screenshots/quotadeck/`) embedded in `README.md` via raw GitHub URLs while keeping `.vsix` size `< 100 KB`.
 

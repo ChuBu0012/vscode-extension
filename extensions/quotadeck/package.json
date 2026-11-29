@@ -128,6 +128,11 @@
           "default": ["agy-gemini", "claude", "codex"],
           "description": "Which provider quotas to show in the Status Bar (e.g. 'agy-gemini', 'agy-claude', 'claude', 'codex', 'copilot', 'gemini-cli', 'openrouter', 'deepseek', 'cline', or 'custom:<id>')."
         },
+        "quotadeck.statusBarWarnOnWeekly": {
+          "type": "boolean",
+          "default": true,
+          "description": "Show a Weekly warning indicator (· W%) and warning highlight in the Status Bar when Weekly quota drops at or below lowThresholdPct, even if 5-hour quota is still high."
+        },
         "quotadeck.lowThresholdPct": {
           "type": "number",
           "default": 20,

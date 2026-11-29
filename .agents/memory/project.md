@@ -28,6 +28,7 @@ Build customized, high-utility VS Code extensions for personal use and developer
   1. Added `GitHubCopilotProvider` (`CP`, silent VS Code GitHub session + PAT fallback) and `GeminiCliProvider` (`GM`, `~/.gemini/oauth_creds.json` + binary discovery).
   2. Added `presetCatalog.ts` (`LiteLLM Proxy`, `OpenAI Platform Costs`, `Anthropic Admin Usage`, `Groq`, `Together AI`) and extended `customProviderRunner.ts` with HTTP header extraction (`valueSource: 'header'`) and safe UTC date templates.
   3. Added `summaryFormatter.ts` (`Copy Summary` + `quotadeck.copySummary`), passive Dashboard footer (`Rate on Marketplace`, `Rate on Open VSX`, `GitHub` with strict host allowlist), and 4 Store screenshots under `docs/screenshots/quotadeck/`.
+  4. Added `quotadeck.statusBarWarnOnWeekly` (default `true`) auto-showing `· W%` + warning highlight when Weekly `<= lowThresholdPct` (`20%`) and a Settings Gear dropdown toggle in Dashboard topbar.
 - **Completed (`quotadeck` v0.3.4 — Smart Reload, Insights & Default-Open History — 2026-11-29)**:
   1. Upgraded `pollingPolicy.ts` & `extension.ts` with urgency-tiered Smart Reload (`drop`, `low`, `fast_pace`, `reset_soon <= 2m`) and zero-IPC live countdown (`nextPollAtMs`).
   2. Added `historyInsights.ts` (`shouldRecordHistoryPoint` 30m heartbeat deduplication + `computeHistoryInsights` reset-safe burn rate & delta), expanded `readRecent(2000)` for `7D`/`30D`, and surfaced dual `5h`/`Weekly` pacing in pool tooltips.

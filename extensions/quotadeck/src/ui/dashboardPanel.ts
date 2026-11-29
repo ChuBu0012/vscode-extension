@@ -5,7 +5,12 @@ import { PollStatusInfo } from '../pollingPolicy';
 import { formatResetCountdown, parseAgyResetTimestamp } from '../timeFormat';
 import { HistoryPoint, MonitorConfig, ProviderSnapshot, averageRemainingPct } from '../types';
 
-export type DashboardConfigKey = 'displayMode' | 'statusBarProviders' | 'pollingIntervalSeconds' | 'smartPolling';
+export type DashboardConfigKey =
+  | 'displayMode'
+  | 'statusBarProviders'
+  | 'statusBarWarnOnWeekly'
+  | 'pollingIntervalSeconds'
+  | 'smartPolling';
 
 const ALLOWED_EXTERNAL_HOSTS = new Set([
   'marketplace.visualstudio.com',
@@ -95,6 +100,7 @@ export class DashboardPanel implements vscode.Disposable {
           if (
             (key === 'displayMode' ||
               key === 'statusBarProviders' ||
+              key === 'statusBarWarnOnWeekly' ||
               key === 'pollingIntervalSeconds' ||
               key === 'smartPolling') &&
             this.callbacks.onUpdateConfig
@@ -326,6 +332,25 @@ export class DashboardPanel implements vscode.Disposable {
         </svg>
         <span id="refreshBtnLabel">Refresh</span>
       </button>
+      <div class="settings-menu-wrap" id="settingsMenuWrap">
+        <button type="button" class="btn btn-icon-only" id="settingsMenuBtn" aria-expanded="false" aria-haspopup="true" aria-label="Settings" title="QuotaDeck Settings">
+          <svg class="btn-icon" viewBox="0 0 16 16" fill="currentColor" aria-hidden="true">
+            <path fill-rule="evenodd" clip-rule="evenodd" d="M9.1 4.4L8.6 2H7.4l-.5 2.4-.7.3-2-1.3-.9.8 1.3 2-.2.7-2.4.5v1.2l2.4.5.3.8-1.3 2 .8.8 2-1.3.8.3.4 2.3h1.2l.5-2.4.8-.3 2 1.3.8-.8-1.3-2 .3-.8 2.3-.4V7.4l-2.4-.5-.3-.8 1.3-2-.8-.8-2 1.3-.7-.2zM9.4 1l.5 2.4L12 2.1l2 2-1.4 2.1 2.4.4v2.8l-2.4.5L14 12l-2 2-2.1-1.4-.5 2.4H6.6l-.5-2.4L4 13.9l-2-2 1.4-2.1L1 9.4V6.6l2.4-.5L2.1 4l2-2 2.1 1.4.4-2.4h2.8zm-1.4 9a2 2 0 1 0 0-4 2 2 0 0 0 0 4zm0 1a3 3 0 1 0 0-6 3 3 0 0 0 0 6z"/>
+          </svg>
+        </button>
+        <div class="settings-dropdown" id="settingsDropdown" hidden>
+          <div class="settings-dropdown-title">Status Bar</div>
+          <button type="button" class="settings-item active" id="warnWeeklyToggle" role="switch" aria-checked="true">
+            <span class="settings-item-text">
+              <span class="settings-item-label">Warn on Low Weekly</span>
+              <span class="settings-item-desc" id="warnWeeklyDesc">Auto · W% when Weekly &lt;= 20%</span>
+            </span>
+            <span class="sb-switch-track" aria-hidden="true">
+              <span class="sb-switch-thumb"></span>
+            </span>
+          </button>
+        </div>
+      </div>
     </div>
   </header>
 
@@ -379,6 +404,7 @@ export class DashboardPanel implements vscode.Disposable {
           <span class="collapsible-meta" id="historyMeta">0 snapshots</span>
         </div>
         <div class="section-actions">
+          <button type="button" class="btn-ghost" id="copySummaryBtn" title="Copy sanitized quota snapshot to clipboard">Copy Summary</button>
           <button type="button" class="btn-ghost" id="clearHistoryBtn">Clear</button>
           <button type="button" class="btn-ghost btn-icon-only" id="historyToggleBtn" aria-expanded="true" aria-label="Collapse Usage History" title="Collapse Usage History">
             <svg class="chevron-icon" viewBox="0 0 16 16" fill="none" stroke="currentColor" stroke-width="1.6" aria-hidden="true">
@@ -417,7 +443,6 @@ export class DashboardPanel implements vscode.Disposable {
       </div>
     </div>
     <footer class="board-footer">
-      <button type="button" class="btn-subtle btn-compact" id="copySummaryBtn" title="Copy sanitized quota snapshot to clipboard">Copy Summary</button>
       <div class="footer-links">
         <button type="button" class="footer-link" data-external-url="https://marketplace.visualstudio.com/items?itemName=pornput-s.quotadeck&ssr=false#review-details">Rate on Marketplace</button>
         <span class="footer-sep">·</span>
