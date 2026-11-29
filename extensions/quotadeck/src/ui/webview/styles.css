@@ -217,6 +217,16 @@ body {
 }
 .filter-tab:hover { border-color: var(--accent); color: var(--text-primary); }
 .filter-tab.active { border-color: var(--accent); color: var(--accent); font-weight: 600; }
+#smartPollBtn.active {
+  background: var(--accent);
+  color: var(--accent-fg);
+  border-color: var(--accent);
+}
+#smartPollBtn.active .status-dot {
+  background: var(--accent-fg);
+  opacity: 1;
+}
+#smartPollBtn:not(.active) { opacity: 0.75; }
 .status-dot {
   width: 6px;
   height: 6px;

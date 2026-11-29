@@ -5,12 +5,16 @@ import { formatQuotaSummary } from './flows/summaryFormatter';
 import { shouldRecordHistoryPoint } from './historyInsights';
 import {
   ACTIVE_COOLDOWN_POLLS,
+  FOCUS_RETURN_COOLDOWN_MS,
   PollStatusInfo,
+  ProviderScheduleState,
   computeQuotaSignature,
   computeSmartPollDelay,
   detectUrgentQuotaOrPace,
+  evaluateProviderNextSchedule,
   findEarliestResetMs,
   hasQuotaOrBalanceDrop,
+  shouldFetchProviderOnAutoPoll,
 } from './pollingPolicy';
 import { AntigravityProvider } from './providers/antigravityProvider';
 import { ClaudeCodeProvider } from './providers/claudeProvider';
@@ -20,7 +24,9 @@ import { GitHubCopilotProvider } from './providers/copilotProvider';
 import { fetchCustomProviderSnapshot } from './providers/customProviderRunner';
 import { DeepSeekProvider } from './providers/deepSeekProvider';
 import { GeminiCliProvider } from './providers/geminiCliProvider';
+import { MoonshotProvider } from './providers/moonshotProvider';
 import { OpenRouterProvider } from './providers/openRouterProvider';
+import { SiliconFlowProvider } from './providers/siliconFlowProvider';
 import { VsCodeSecretStore } from './secrets';
 import { DEFAULT_MAX_HISTORY_LINES, HistoryStore } from './storage/historyStore';
 import { ProviderSnapshot, QuotaProvider } from './types';
@@ -57,6 +63,8 @@ export function activate(context: vscode.ExtensionContext): void {
     new OpenRouterProvider({ secretStore }),
     new DeepSeekProvider({ secretStore }),
     new ClineProvider({ secretStore }),
+    new MoonshotProvider({ secretStore }),
+    new SiliconFlowProvider({ secretStore }),
   ];
 
   const statusBar = new StatusBarController();
@@ -64,6 +72,7 @@ export function activate(context: vscode.ExtensionContext): void {
 
   let latestSnapshots: ProviderSnapshot[] = [];
   const skippedLocalProviderIds = new Set<string>();
+  const providerSchedules = new Map<string, ProviderScheduleState>();
   let activeRefreshPromise: Promise<void> | null = null;
   let pendingRecordHistory = false;
   let lastRefreshCompletedMs = 0;
@@ -127,17 +136,25 @@ export function activate(context: vscode.ExtensionContext): void {
         pendingRecordHistory = false;
 
         const config = readMonitorConfig();
+        const checkMs = Date.now();
+        const smartEnabled = config.smartPolling !== false;
         if (isManual) {
           skippedLocalProviderIds.clear();
+          providerSchedules.clear();
         }
+        const fetchedIds = new Set<string>();
         const builtInPromise = Promise.all(
           providers.map(async (p) => {
-            if (!isManual && LOCAL_PROVIDER_IDS.has(p.id) && skippedLocalProviderIds.has(p.id)) {
+            if (!isManual) {
               const prev = latestSnapshots.find((s) => s.id === p.id);
-              if (prev) {
+              if (LOCAL_PROVIDER_IDS.has(p.id) && skippedLocalProviderIds.has(p.id) && prev) {
+                return prev;
+              }
+              if (smartEnabled && prev && !shouldFetchProviderOnAutoPoll(providerSchedules.get(p.id), checkMs)) {
                 return prev;
               }
             }
+            fetchedIds.add(p.id);
             const snap = await p.fetchSnapshot(config);
             if (LOCAL_PROVIDER_IDS.has(p.id)) {
               if (snap.status === 'not_connected') {
@@ -151,7 +168,17 @@ export function activate(context: vscode.ExtensionContext): void {
         );
         const customConfigs = config.customProviders ?? [];
         const customPromise = Promise.all(
-          customConfigs.map((cfg) => fetchCustomProviderSnapshot(cfg, { secretStore }))
+          customConfigs.map((cfg) => {
+            const customId = `custom:${cfg.id}`;
+            if (!isManual && smartEnabled) {
+              const prev = latestSnapshots.find((s) => s.id === customId);
+              if (prev && !shouldFetchProviderOnAutoPoll(providerSchedules.get(customId), checkMs)) {
+                return Promise.resolve(prev);
+              }
+            }
+            fetchedIds.add(customId);
+            return fetchCustomProviderSnapshot(cfg, { secretStore });
+          })
         );
         const prevSnapshots = latestSnapshots;
         const [builtInSnaps, customSnaps] = await Promise.all([builtInPromise, customPromise]);
@@ -160,7 +187,23 @@ export function activate(context: vscode.ExtensionContext): void {
         const nowMs = Date.now();
         lastRefreshCompletedMs = nowMs;
 
-        const smartEnabled = config.smartPolling !== false;
+        for (const snap of latestSnapshots) {
+          if (!fetchedIds.has(snap.id) && providerSchedules.has(snap.id)) {
+            continue;
+          }
+          const prevSnap = prevSnapshots.find((s) => s.id === snap.id);
+          const nextSchedule = evaluateProviderNextSchedule({
+            prevSnapshot: prevSnap,
+            nextSnapshot: snap,
+            prevSchedule: providerSchedules.get(snap.id),
+            baseIntervalSeconds: config.pollingIntervalSeconds,
+            smartEnabled,
+            lowThresholdPct: config.lowThresholdPct,
+            lowBalanceUsd: config.lowBalanceUsd,
+            nowMs,
+          });
+          providerSchedules.set(snap.id, nextSchedule);
+        }
         const sig = computeQuotaSignature(latestSnapshots);
         const dropped = smartEnabled && hasQuotaOrBalanceDrop(prevSnapshots, latestSnapshots);
 
@@ -358,11 +401,22 @@ export function activate(context: vscode.ExtensionContext): void {
       if (!state.focused) {
         return;
       }
+      const now = Date.now();
+      const config = readMonitorConfig();
+      const smartEnabled = config.smartPolling !== false;
       const hasUnavailableLocal = latestSnapshots.some(
         (s) => LOCAL_PROVIDER_IDS.has(s.id) && s.status === 'unavailable'
       );
-      const elapsed = Date.now() - lastRefreshCompletedMs;
-      if (elapsed >= currentPollDelayMs || (hasUnavailableLocal && elapsed >= 5000)) {
+      const elapsed = now - lastRefreshCompletedMs;
+      const focusDue = smartEnabled && elapsed >= FOCUS_RETURN_COOLDOWN_MS;
+      if (focusDue || elapsed >= currentPollDelayMs || (hasUnavailableLocal && elapsed >= 5000)) {
+        if (focusDue) {
+          for (const [id, sched] of providerSchedules.entries()) {
+            if (sched.depletedUntilMs === null || now >= sched.depletedUntilMs) {
+              providerSchedules.set(id, { ...sched, nextDueMs: now });
+            }
+          }
+        }
         void refreshAll(true, false);
       }
     })
@@ -400,6 +454,7 @@ export function activate(context: vscode.ExtensionContext): void {
           ) {
             unchangedStreak = 0;
             activeBurstRemaining = 0;
+            providerSchedules.clear();
             currentPollDelayMs = config.pollingIntervalSeconds * 1000;
             void refreshAll(false, true);
           } else {

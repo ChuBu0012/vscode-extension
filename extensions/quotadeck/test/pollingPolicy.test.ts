@@ -4,8 +4,11 @@ import {
   computeQuotaSignature,
   computeSmartPollDelay,
   detectUrgentQuotaOrPace,
+  evaluateProviderNextSchedule,
   findEarliestResetMs,
   hasQuotaOrBalanceDrop,
+  isProviderDepletedUntilReset,
+  shouldFetchProviderOnAutoPoll,
 } from '../src/pollingPolicy';
 import { ProviderSnapshot } from '../src/types';
 
@@ -174,5 +177,41 @@ describe('pollingPolicy', () => {
     });
     expect(imminent.delayMs).toBe(30_000);
     expect(imminent.status.urgencyReason).toBe('reset_soon');
+  });
+
+  it('skips depleted 0% providers until reset and isolates per-provider cadence', () => {
+    const now = Date.parse('2026-11-29T00:00:00Z');
+    const resetAt = new Date(now + 45 * 60_000).toISOString();
+    const depletedSnap = makeSnap(0, 0, resetAt)[0];
+
+    const depletedUntil = isProviderDepletedUntilReset(depletedSnap, now);
+    expect(depletedUntil).toBe(now + 45 * 60_000 + 2000);
+
+    const depletedSchedule = evaluateProviderNextSchedule({
+      nextSnapshot: depletedSnap,
+      baseIntervalSeconds: 300,
+      smartEnabled: true,
+      nowMs: now,
+    });
+    expect(shouldFetchProviderOnAutoPoll(depletedSchedule, now + 60_000)).toBe(false);
+    expect(shouldFetchProviderOnAutoPoll(depletedSchedule, depletedUntil!)).toBe(true);
+
+    const healthySnap = makeSnap(90, 90, new Date(now + 3 * 3600_000).toISOString())[0];
+    const s1 = evaluateProviderNextSchedule({
+      nextSnapshot: healthySnap,
+      baseIntervalSeconds: 300,
+      smartEnabled: true,
+      nowMs: now,
+    });
+    const s2 = evaluateProviderNextSchedule({
+      prevSnapshot: healthySnap,
+      nextSnapshot: healthySnap,
+      prevSchedule: s1,
+      baseIntervalSeconds: 300,
+      smartEnabled: true,
+      nowMs: now + 300_000,
+    });
+    expect(s2.unchangedStreak).toBe(1);
+    expect(s2.nextDueMs).toBe(now + 300_000 + 600_000);
   });
 });

@@ -68,7 +68,9 @@ code --install-extension quotadeck-<version>.vsix
 | **OpenRouter** | Key credit limit remaining or account USD balance | API key via `+ Add Agent` (`SecretStorage`) | Yes until connected |
 | **DeepSeek** | Total balance (`USD` / `CNY`) + optional budget cap `%` | API key via `+ Add Agent` (`SecretStorage`) | Yes until connected |
 | **Cline / ClinePass** | 5h / weekly plan utilization or pay-as-you-go balance | Token via `+ Add Agent` (`SecretStorage`) | Yes until connected |
-| **1-Click Presets** | LiteLLM Proxy, OpenAI Platform Costs, Anthropic Admin, Groq & Together headers | `+ Add Agent -> Preset API / Gateway` (`SecretStorage`) | Shown once configured |
+| **Moonshot / Kimi** | Available balance (`USD` / `CNY`) + optional budget cap `%` | API key via `+ Add Agent` (`SecretStorage`, `.ai`/`.cn` auto) | Yes until connected |
+| **SiliconFlow** | Account total balance (`CNY`) + optional budget cap `%` | API key via `+ Add Agent` (`SecretStorage`) | Yes until connected |
+| **1-Click Presets** | LiteLLM Proxy, OpenAI Platform Costs, Anthropic Admin, Groq, Together, Mistral, Fireworks, Cerebras | `+ Add Agent -> Preset API / Gateway` (`SecretStorage`) | Shown once configured |
 | **Custom HTTP / CLI** | Any `https://` or `localhost` JSON API or local CLI command | Guided wizard in `+ Add Agent` or `quotadeck.customProviders` | Shown once configured |
 
 ### What Each Monitor Tracks

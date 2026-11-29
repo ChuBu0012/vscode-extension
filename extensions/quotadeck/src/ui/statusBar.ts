@@ -30,6 +30,8 @@ export function resolveStatusBarKey(providerId: string, poolId: string): string 
   if (providerId === 'openrouter' && poolId === 'openrouter-main') return 'openrouter';
   if (providerId === 'deepseek' && poolId === 'deepseek-main') return 'deepseek';
   if (providerId === 'cline' && poolId === 'cline-main') return 'cline';
+  if (providerId === 'moonshot' && poolId === 'moonshot-main') return 'moonshot';
+  if (providerId === 'siliconflow' && poolId === 'siliconflow-main') return 'siliconflow';
   if (providerId.startsWith('custom:')) return providerId;
   return null;
 }
@@ -44,6 +46,8 @@ function getStatusBarTag(sbKey: string, shortCode: string): string {
   if (sbKey === 'openrouter') return 'OR';
   if (sbKey === 'deepseek') return 'DS';
   if (sbKey === 'cline') return 'CN';
+  if (sbKey === 'moonshot') return 'KM';
+  if (sbKey === 'siliconflow') return 'SF';
   return shortCode.toUpperCase();
 }
 

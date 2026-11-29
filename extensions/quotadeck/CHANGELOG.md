@@ -1,5 +1,15 @@
 # Changelog
 
+## 0.5.0
+- **Smart Refresh v2**:
+  - **Focus-Return `60s` Cooldown**: Automatically refreshes active providers when returning focus to VS Code after `>= 60s` since the last check.
+  - **Depleted (`0%`) Skip-Until-Reset**: Skips background polling for depleted `0%` providers until their reset timestamp arrives (`+2s`) or manual `Refresh` is triggered.
+  - **Per-Provider Cadence Isolation**: Tracks independent `nextDueMs` and backoff streaks per provider so urgent activity on one provider does not force unnecessary polling on calm providers.
+- **Wave 3 Official Providers & Presets**:
+  - Added **Moonshot / Kimi** (`KM`) balance provider with automatic `.ai` / `.cn` endpoint fallback and optional budget cap.
+  - Added **SiliconFlow** (`SF`) balance provider (`/v1/user/info`) with optional budget cap.
+  - Added 1-Click Presets in `+ Add Agent` for **Mistral AI**, **Fireworks AI**, and **Cerebras** rate-limit headers.
+
 ## 0.4.0
 - **Wave 2 Native Providers**:
   - **GitHub Copilot** (`CP`): supports silent VS Code GitHub session (`createIfNone: false`) with Personal Access Token (`SecretStorage`) fallback for Cursor, Windsurf, Antigravity, and VSCodium.

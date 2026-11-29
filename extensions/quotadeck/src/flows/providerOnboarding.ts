@@ -22,6 +22,8 @@ export const KEY_PROVIDER_LABELS: Record<string, { label: string; prompt: string
   openrouter: { label: 'OpenRouter', prompt: 'Enter your OpenRouter API key' },
   deepseek: { label: 'DeepSeek', prompt: 'Enter your DeepSeek API key' },
   cline: { label: 'Cline', prompt: 'Enter your Cline API / session token' },
+  moonshot: { label: 'Moonshot / Kimi', prompt: 'Enter your Moonshot / Kimi API key' },
+  siliconflow: { label: 'SiliconFlow', prompt: 'Enter your SiliconFlow API key' },
 };
 
 export interface OnboardingDependencies {
@@ -375,6 +377,8 @@ export function createProviderOnboardingFlows(deps: OnboardingDependencies) {
       { id: 'openrouter', label: 'OpenRouter', description: 'Official API · Credit limit & balance', secretKey: providerSecretKey('openrouter'), prompt: KEY_PROVIDER_LABELS.openrouter.prompt },
       { id: 'deepseek', label: 'DeepSeek', description: 'Official API · Account balance', secretKey: providerSecretKey('deepseek'), prompt: KEY_PROVIDER_LABELS.deepseek.prompt },
       { id: 'cline', label: 'Cline / ClinePass', description: 'Official API · 5h/Weekly limits & balance', secretKey: providerSecretKey('cline'), prompt: KEY_PROVIDER_LABELS.cline.prompt },
+      { id: 'moonshot', label: 'Moonshot / Kimi', description: 'Official API · Available balance (.ai / .cn)', secretKey: providerSecretKey('moonshot'), prompt: KEY_PROVIDER_LABELS.moonshot.prompt },
+      { id: 'siliconflow', label: 'SiliconFlow', description: 'Official API · Account balance', secretKey: providerSecretKey('siliconflow'), prompt: KEY_PROVIDER_LABELS.siliconflow.prompt },
       ...customEntries,
     ];
 

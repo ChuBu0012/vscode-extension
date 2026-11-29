@@ -54,6 +54,8 @@ export interface BudgetConfig {
   openrouter?: number;
   deepseek?: number;
   cline?: number;
+  moonshot?: number;
+  siliconflow?: number;
 }
 
 export interface CustomProviderConfig {

@@ -368,7 +368,7 @@ export class DashboardPanel implements vscode.Disposable {
           <option value="300">Reload: 5m</option>
           <option value="600">Reload: 10m</option>
         </select>
-        <button type="button" class="filter-tab active" id="smartPollBtn" aria-pressed="true" title="Smart polling: speeds up to 1m when quota drops, relaxes after 3 unchanged checks">Smart</button>
+        <button type="button" class="filter-tab active" id="smartPollBtn" aria-pressed="true" title="Smart polling: speeds up to 1m when quota drops, relaxes after 3 unchanged checks"><span class="status-dot" aria-hidden="true"></span><span>Smart</span></button>
         <div class="mode-switch" role="group" aria-label="Dashboard layout">
           <button type="button" class="mode-btn active" id="layoutListBtn" data-layout="list" title="List view">
             <svg class="btn-icon" viewBox="0 0 16 16" fill="none" stroke="currentColor" stroke-width="1.6" aria-hidden="true">

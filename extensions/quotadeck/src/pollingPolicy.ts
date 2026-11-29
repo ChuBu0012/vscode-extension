@@ -7,6 +7,15 @@ export const ACTIVE_BURST_SECONDS = 60;
 export const ACTIVE_COOLDOWN_POLLS = 3;
 export const IMMINENT_RESET_WINDOW_MS = 120_000;
 export const IMMINENT_RESET_CAP_MS = 30_000;
+export const FOCUS_RETURN_COOLDOWN_MS = 60_000;
+
+export interface ProviderScheduleState {
+  nextDueMs: number;
+  unchangedStreak: number;
+  activeBurstRemaining: number;
+  lastSignature: string;
+  depletedUntilMs: number | null;
+}
 
 export type PollModeKind = 'active' | 'auto' | 'idle' | 'fixed';
 export type PollUrgencyReason = 'drop' | 'low' | 'fast_pace' | 'reset_soon';
@@ -243,5 +252,111 @@ export function computeSmartPollDelay(params: {
       nextPollAtMs: params.nowMs + delayMs,
       urgencyReason: null,
     },
+  };
+}
+
+export function isProviderDepletedUntilReset(snapshot: ProviderSnapshot, nowMs: number): number | null {
+  if (snapshot.status !== 'live' || snapshot.pools.length === 0) {
+    return null;
+  }
+  const hasAnyActiveOrBalance = snapshot.pools.some(
+    (p) =>
+      (typeof p.balanceAmount === 'number' && p.balanceAmount > 0) ||
+      (typeof p.remainingPct === 'number' && p.remainingPct > 0)
+  );
+  if (hasAnyActiveOrBalance) {
+    return null;
+  }
+  const hasZeroPctPool = snapshot.pools.some((p) => typeof p.remainingPct === 'number' && p.remainingPct === 0);
+  if (!hasZeroPctPool) {
+    return null;
+  }
+  const earliestReset = findEarliestResetMs([snapshot], nowMs);
+  return earliestReset !== null && earliestReset > nowMs ? earliestReset + 2000 : null;
+}
+
+export function shouldFetchProviderOnAutoPoll(
+  schedule: ProviderScheduleState | undefined,
+  nowMs: number
+): boolean {
+  if (!schedule) {
+    return true;
+  }
+  if (schedule.depletedUntilMs !== null && nowMs < schedule.depletedUntilMs) {
+    return false;
+  }
+  return nowMs >= schedule.nextDueMs;
+}
+
+export function evaluateProviderNextSchedule(params: {
+  prevSnapshot?: ProviderSnapshot;
+  nextSnapshot: ProviderSnapshot;
+  prevSchedule?: ProviderScheduleState;
+  baseIntervalSeconds: number;
+  smartEnabled: boolean;
+  lowThresholdPct?: number;
+  lowBalanceUsd?: number;
+  nowMs: number;
+}): ProviderScheduleState {
+  const sig = computeQuotaSignature([params.nextSnapshot]);
+  const prevSig = params.prevSchedule?.lastSignature ?? '';
+  const dropped = params.prevSnapshot
+    ? hasQuotaOrBalanceDrop([params.prevSnapshot], [params.nextSnapshot])
+    : false;
+  const urgency = detectUrgentQuotaOrPace([params.nextSnapshot], {
+    lowThresholdPct: params.lowThresholdPct,
+    lowBalanceUsd: params.lowBalanceUsd,
+    nowMs: params.nowMs,
+  });
+
+  let unchangedStreak = params.prevSchedule?.unchangedStreak ?? 0;
+  let activeBurstRemaining = params.prevSchedule?.activeBurstRemaining ?? 0;
+
+  if (dropped) {
+    activeBurstRemaining = ACTIVE_COOLDOWN_POLLS;
+    unchangedStreak = 0;
+  } else if (prevSig && prevSig === sig) {
+    unchangedStreak += 1;
+    if (activeBurstRemaining > 0) {
+      activeBurstRemaining -= 1;
+    }
+  } else {
+    unchangedStreak = 0;
+    if (activeBurstRemaining > 0) {
+      activeBurstRemaining -= 1;
+    }
+  }
+
+  const depletedUntilMs = params.smartEnabled
+    ? isProviderDepletedUntilReset(params.nextSnapshot, params.nowMs)
+    : null;
+
+  if (depletedUntilMs !== null) {
+    return {
+      nextDueMs: depletedUntilMs,
+      unchangedStreak,
+      activeBurstRemaining: 0,
+      lastSignature: sig,
+      depletedUntilMs,
+    };
+  }
+
+  const earliestResetMs = findEarliestResetMs([params.nextSnapshot], params.nowMs);
+  const computed = computeSmartPollDelay({
+    baseIntervalSeconds: params.baseIntervalSeconds,
+    smartEnabled: params.smartEnabled,
+    activeBurstRemaining,
+    unchangedStreak,
+    nowMs: params.nowMs,
+    earliestResetMs,
+    urgencyReason: urgency,
+  });
+
+  return {
+    nextDueMs: params.nowMs + computed.delayMs,
+    unchangedStreak,
+    activeBurstRemaining,
+    lastSignature: sig,
+    depletedUntilMs: null,
   };
 }

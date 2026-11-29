@@ -23,7 +23,15 @@ Build customized, high-utility VS Code extensions for personal use and developer
 1. `starter-extension`: Template & baseline reference.
 2. `quotadeck` (`QuotaDeck — AI Usage & Limits`, renamed from `ai-usage-monitor`): Monitors exact quotas for **Antigravity** (`5h` + `Weekly` via `agy` CLI), **Claude Code** (Anthropic OAuth Usage API), and **Codex** (`~/.codex/auth.json` → `chatgpt.com/backend-api/wham/usage`). Includes global **Left / Used** toggle (`quotadeck.displayMode`), configurable inline **Status Bar Visibility** (`quotadeck.statusBarProviders`), friendly `<= 20%` warning color, Adaptive Backoff Polling (`1x -> 2x -> 4x`, max 30m), Provider-First List/Grid Dashboard with Sort/Filter + collapsible `Usage History`, and `256x256` `resources/icon.png`.
 
+## Planned (Spec-Kit Ready)
+- `specs/v0.5.0-smart-refresh-providers/` (confirmed via `/grill-me` 2026-11-29):
+  1. **Smart Refresh v2**: Focus-return `60s` cooldown, Depleted (`0%`) skip-until-reset, and Per-Provider Cadence isolation.
+  2. **Wave 3 Official Providers & Presets**: `Moonshot / Kimi` (`KM`), `SiliconFlow` (`SF`), and `Mistral` / `Fireworks AI` / `Cerebras` header presets (pending Phase 0 API/header spikes).
+
 ## Next Steps
+- **Completed (`quotadeck` v0.5.0 — Smart Refresh v2 & Wave 3 Official Providers — 2026-11-29)**:
+  1. Upgraded `pollingPolicy.ts` & `extension.ts` with Focus-Return `60s` cooldown, Depleted (`0%`) skip-until-reset, and Per-Provider Cadence isolation.
+  2. Added `MoonshotProvider` (`KM`, `.ai`/`.cn` auto fallback), `SiliconFlowProvider` (`SF`), and `Mistral` / `Fireworks AI` / `Cerebras` rate-limit header presets in `presetCatalog.ts`.
 - **Completed (`quotadeck` v0.4.0 — Store Growth, Wave 2 Providers & 1-Click Presets — 2026-11-29)**:
   1. Added `GitHubCopilotProvider` (`CP`, silent VS Code GitHub session + PAT fallback) and `GeminiCliProvider` (`GM`, `~/.gemini/oauth_creds.json` + binary discovery).
   2. Added `presetCatalog.ts` (`LiteLLM Proxy`, `OpenAI Platform Costs`, `Anthropic Admin Usage`, `Groq`, `Together AI`) and extended `customProviderRunner.ts` with HTTP header extraction (`valueSource: 'header'`) and safe UTC date templates.

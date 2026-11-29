@@ -1,8 +1,8 @@
 {
   "name": "quotadeck",
   "displayName": "QuotaDeck — AI Usage & Limit Monitor",
-  "description": "AI monitor for Antigravity, Claude Code, Codex, GitHub Copilot, Gemini CLI, OpenRouter, DeepSeek, Cline, and LiteLLM. Track 5-hour & weekly rate limits, quota resets, and API credit balances in the VS Code status bar.",
-  "version": "0.4.0",
+  "description": "AI monitor for Antigravity, Claude Code, Codex, GitHub Copilot, Gemini CLI, OpenRouter, DeepSeek, Cline, Moonshot Kimi, SiliconFlow, and LiteLLM. Track 5-hour & weekly rate limits, quota resets, and API credit balances in the VS Code status bar.",
+  "version": "0.5.0",
   "publisher": "pornput-s",
   "author": {
     "name": "pornput.s"
@@ -126,7 +126,7 @@
             "type": "string"
           },
           "default": ["agy-gemini", "claude", "codex"],
-          "description": "Which provider quotas to show in the Status Bar (e.g. 'agy-gemini', 'agy-claude', 'claude', 'codex', 'copilot', 'gemini-cli', 'openrouter', 'deepseek', 'cline', or 'custom:<id>')."
+          "description": "Which provider quotas to show in the Status Bar (e.g. 'agy-gemini', 'agy-claude', 'claude', 'codex', 'copilot', 'gemini-cli', 'openrouter', 'deepseek', 'cline', 'moonshot', 'siliconflow', or 'custom:<id>')."
         },
         "quotadeck.statusBarWarnOnWeekly": {
           "type": "boolean",
@@ -164,6 +164,16 @@
               "type": "number",
               "minimum": 0.01,
               "description": "Optional USD budget cap for Cline balance to compute remaining percentage."
+            },
+            "moonshot": {
+              "type": "number",
+              "minimum": 0.01,
+              "description": "Optional budget cap for Moonshot / Kimi balance to compute remaining percentage."
+            },
+            "siliconflow": {
+              "type": "number",
+              "minimum": 0.01,
+              "description": "Optional budget cap for SiliconFlow balance to compute remaining percentage."
             }
           },
           "description": "Optional USD budget caps per balance-based provider for calculating percentage bars and low-balance warnings."

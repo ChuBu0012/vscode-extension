@@ -42,6 +42,8 @@ export function sanitizeBudgets(raw: unknown): BudgetConfig {
     openrouter: sanitizeBudgetCap(obj.openrouter),
     deepseek: sanitizeBudgetCap(obj.deepseek),
     cline: sanitizeBudgetCap(obj.cline),
+    moonshot: sanitizeBudgetCap(obj.moonshot),
+    siliconflow: sanitizeBudgetCap(obj.siliconflow),
   };
 }
 
