@@ -1,5 +1,17 @@
 # Changelog
 
+## 0.4.0
+- **Wave 2 Native Providers**:
+  - **GitHub Copilot** (`CP`): supports silent VS Code GitHub session (`createIfNone: false`) with Personal Access Token (`SecretStorage`) fallback for Cursor, Windsurf, Antigravity, and VSCodium.
+  - **Gemini CLI** (`GM`): silent local OAuth discovery (`~/.gemini/oauth_creds.json`) and quota bucket tracking.
+- **1-Click API / Gateway Presets**:
+  - Added built-in preset wizard in `+ Add Agent` for **LiteLLM Proxy**, **OpenAI Platform Costs**, **Anthropic Admin Usage**, **Groq Rate-Limit Headers**, and **Together AI Rate-Limit Headers** with zero manual JSONPath setup.
+  - Extended `CustomProviderConfig` with HTTP response header extraction (`valueSource: 'header'`, `headerName`, `limitHeaderName`, `resetHeaderName`) and safe UTC URL date templates (`{{TODAY_ISO}}`, `{{TOMORROW_ISO}}`, `{{MONTH_START_ISO}}`, `{{MONTH_START_UNIX}}`).
+- **Store Growth & Passive Share UX**:
+  - Added `Copy Summary` (`quotadeck.copySummary` + Dashboard footer) to copy a sanitized Markdown quota snapshot with zero secrets or file paths.
+  - Added passive Dashboard footer links (`Rate on Marketplace`, `Rate on Open VSX`, `GitHub`) protected by a strict `https://` host allowlist.
+  - Added 4 Store screenshots (`docs/screenshots/quotadeck/`) embedded in `README.md` via raw GitHub URLs while keeping `.vsix` size `< 100 KB`.
+
 ## 0.3.4
 - **Smart Reload Upgrade**:
   - Escalate polling cadence automatically (`min(base, 60s)`) when remaining quota drops below threshold (`low`), burn pace is `fast`, or reset is imminent (`<= 2m`, waking up within `30s` / exact reset `+2s`).

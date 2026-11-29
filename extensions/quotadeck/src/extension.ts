@@ -1,6 +1,7 @@
 import * as vscode from 'vscode';
 import { readMonitorConfig } from './config';
 import { LOCAL_PROVIDER_IDS, createProviderOnboardingFlows } from './flows/providerOnboarding';
+import { formatQuotaSummary } from './flows/summaryFormatter';
 import { shouldRecordHistoryPoint } from './historyInsights';
 import {
   ACTIVE_COOLDOWN_POLLS,
@@ -15,8 +16,10 @@ import { AntigravityProvider } from './providers/antigravityProvider';
 import { ClaudeCodeProvider } from './providers/claudeProvider';
 import { ClineProvider } from './providers/clineProvider';
 import { CodexProvider } from './providers/codexProvider';
+import { GitHubCopilotProvider } from './providers/copilotProvider';
 import { fetchCustomProviderSnapshot } from './providers/customProviderRunner';
 import { DeepSeekProvider } from './providers/deepSeekProvider';
+import { GeminiCliProvider } from './providers/geminiCliProvider';
 import { OpenRouterProvider } from './providers/openRouterProvider';
 import { VsCodeSecretStore } from './secrets';
 import { DEFAULT_MAX_HISTORY_LINES, HistoryStore } from './storage/historyStore';
@@ -34,6 +37,23 @@ export function activate(context: vscode.ExtensionContext): void {
     new AntigravityProvider(),
     new ClaudeCodeProvider(),
     new CodexProvider(),
+    new GitHubCopilotProvider({
+      secretStore,
+      getVscodeGitHubSession: async (interactive) => {
+        if (typeof vscode.authentication?.getSession !== 'function') {
+          return undefined;
+        }
+        try {
+          const session = await vscode.authentication.getSession('github', ['read:user'], {
+            createIfNone: interactive,
+          });
+          return session?.accessToken;
+        } catch {
+          return undefined;
+        }
+      },
+    }),
+    new GeminiCliProvider(),
     new OpenRouterProvider({ secretStore }),
     new DeepSeekProvider({ secretStore }),
     new ClineProvider({ secretStore }),
@@ -260,6 +280,13 @@ export function activate(context: vscode.ExtensionContext): void {
       onConnectProvider: async (providerId) => flows.connectProviderFlow(providerId),
       onDisconnectProvider: async (providerId) => flows.disconnectProviderFlow(providerId),
       onRemoveCustomProvider: async (providerId) => flows.removeCustomProviderFlow(providerId),
+      onCopySummary: async () => {
+        const config = readMonitorConfig();
+        const text = formatQuotaSummary(latestSnapshots, config.displayMode);
+        await vscode.env.clipboard.writeText(text);
+        vscode.window.setStatusBarMessage('QuotaDeck: Copied summary to clipboard', 3500);
+        return 'Copied summary to clipboard';
+      },
     },
     context.extensionUri
   );
@@ -314,6 +341,15 @@ export function activate(context: vscode.ExtensionContext): void {
   context.subscriptions.push(
     vscode.commands.registerCommand('quotadeck.disconnectProvider', async () => {
       await flows.disconnectProviderFlow();
+    })
+  );
+
+  context.subscriptions.push(
+    vscode.commands.registerCommand('quotadeck.copySummary', async () => {
+      const config = readMonitorConfig();
+      const text = formatQuotaSummary(latestSnapshots, config.displayMode);
+      await vscode.env.clipboard.writeText(text);
+      vscode.window.setStatusBarMessage('QuotaDeck: Copied summary to clipboard', 3500);
     })
   );
 

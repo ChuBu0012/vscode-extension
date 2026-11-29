@@ -223,6 +223,25 @@ if (historyWindowSelect) {
   });
 }
 
+const copySummaryBtn = document.getElementById('copySummaryBtn') as HTMLButtonElement | null;
+if (copySummaryBtn) {
+  copySummaryBtn.addEventListener('click', () => {
+    if (copySummaryBtn.disabled) return;
+    copySummaryBtn.disabled = true;
+    setActionNotice('Copying summary...');
+    vscode.postMessage({ command: 'copySummary' });
+  });
+}
+
+document.querySelectorAll<HTMLButtonElement>('.footer-link[data-external-url]').forEach((btn) => {
+  btn.addEventListener('click', () => {
+    const url = btn.getAttribute('data-external-url');
+    if (url) {
+      vscode.postMessage({ command: 'openExternal', url });
+    }
+  });
+});
+
 const syncHistoryToggleUi = (collapsed: boolean): void => {
   const toggleBtn = document.getElementById('historyToggleBtn');
   if (!toggleBtn) return;
@@ -1001,6 +1020,7 @@ window.addEventListener('message', (event: MessageEvent) => {
   if (msg.command === 'actionDone') {
     pendingAction = null;
     setAddAgentVisual(false);
+    if (copySummaryBtn) copySummaryBtn.disabled = false;
     if (msg.notice) {
       setActionNotice(msg.notice, 5000);
     } else {

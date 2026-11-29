@@ -1,8 +1,8 @@
 {
   "name": "quotadeck",
   "displayName": "QuotaDeck — AI Usage & Limit Monitor",
-  "description": "AI monitor for Antigravity, Claude Code, Codex, OpenRouter, DeepSeek, and Cline. Track 5-hour & weekly rate limits, quota resets, and API credit balances in the VS Code status bar.",
-  "version": "0.3.4",
+  "description": "AI monitor for Antigravity, Claude Code, Codex, GitHub Copilot, Gemini CLI, OpenRouter, DeepSeek, Cline, and LiteLLM. Track 5-hour & weekly rate limits, quota resets, and API credit balances in the VS Code status bar.",
+  "version": "0.4.0",
   "publisher": "pornput-s",
   "author": {
     "name": "pornput.s"
@@ -34,15 +34,15 @@
     "claude-code",
     "claude-limit",
     "claude-usage",
-    "claude-monitor",
     "codex",
     "codex-limit",
-    "codex-usage",
-    "openai-codex",
+    "copilot",
+    "github-copilot",
+    "gemini-cli",
+    "litellm",
     "openrouter",
     "deepseek",
     "cline",
-    "gemini",
     "anthropic",
     "llm",
     "quota",
@@ -92,6 +92,11 @@
         "command": "quotadeck.disconnectProvider",
         "title": "Disconnect Provider API Key",
         "category": "QuotaDeck"
+      },
+      {
+        "command": "quotadeck.copySummary",
+        "title": "Copy Quota Summary",
+        "category": "QuotaDeck"
       }
     ],
     "configuration": {
@@ -121,7 +126,7 @@
             "type": "string"
           },
           "default": ["agy-gemini", "claude", "codex"],
-          "description": "Which provider quotas to show in the Status Bar (e.g. 'agy-gemini', 'agy-claude', 'claude', 'codex', 'openrouter', 'deepseek', 'cline', or 'custom:<id>')."
+          "description": "Which provider quotas to show in the Status Bar (e.g. 'agy-gemini', 'agy-claude', 'claude', 'codex', 'copilot', 'gemini-cli', 'openrouter', 'deepseek', 'cline', or 'custom:<id>')."
         },
         "quotadeck.lowThresholdPct": {
           "type": "number",

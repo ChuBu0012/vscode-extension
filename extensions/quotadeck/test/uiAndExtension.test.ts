@@ -136,7 +136,8 @@ mock.module('vscode', () => ({
 }));
 
 const { activate, deactivate } = await import('../src/extension');
-const { DashboardPanel } = await import('../src/ui/dashboardPanel');
+const { DashboardPanel, isAllowedExternalUrl } = await import('../src/ui/dashboardPanel');
+const { formatQuotaSummary } = await import('../src/flows/summaryFormatter');
 const { StatusBarController } = await import('../src/ui/statusBar');
 import type { MonitorConfig, ProviderSnapshot } from '../src/types';
 
@@ -919,6 +920,7 @@ describe('StatusBarController & DashboardPanel & extension.ts', () => {
     expect(registeredCommands.has('quotadeck.refresh')).toBe(true);
     expect(registeredCommands.has('quotadeck.connectProvider')).toBe(true);
     expect(registeredCommands.has('quotadeck.disconnectProvider')).toBe(true);
+    expect(registeredCommands.has('quotadeck.copySummary')).toBe(true);
 
     await registeredCommands.get('quotadeck.openDashboard')!();
     expect(lastCreatedPanel).not.toBeNull();
@@ -927,4 +929,42 @@ describe('StatusBarController & DashboardPanel & extension.ts', () => {
     deactivate();
     expect(lastCreatedPanel!.disposed).toBe(true);
   }, 15000);
+
+  it('formatQuotaSummary strips notes/secrets and isAllowedExternalUrl enforces host allowlist', () => {
+    const summary = formatQuotaSummary(
+      [
+        {
+          id: 'claude',
+          shortCode: 'CL',
+          name: 'Claude Code',
+          status: 'live',
+          sourceKind: 'Exact',
+          note: 'secret_path=/Users/test/.claude/.credentials.json',
+          pools: [{ id: 'claude-main', name: 'Claude (Pro)', remainingPct: 72, fiveHourPct: 72, weeklyPct: 88 }],
+        },
+        {
+          id: 'codex',
+          shortCode: 'CX',
+          name: 'Codex',
+          status: 'not_connected',
+          sourceKind: 'Not connected',
+          pools: [],
+        },
+      ],
+      'remaining',
+      new Date('2026-11-29T13:50:00Z')
+    );
+
+    expect(summary).toContain('Claude Code · Claude (Pro): 72% left (Weekly 88%)');
+    expect(summary).not.toContain('secret_path');
+    expect(summary).not.toContain('.credentials.json');
+    expect(summary).not.toContain('Codex');
+
+    expect(isAllowedExternalUrl('https://marketplace.visualstudio.com/items?itemName=pornput-s.quotadeck')).toBe(true);
+    expect(isAllowedExternalUrl('https://open-vsx.org/extension/pornput-s/quotadeck')).toBe(true);
+    expect(isAllowedExternalUrl('https://github.com/ChuBu0012/vscode-extension/issues')).toBe(true);
+    expect(isAllowedExternalUrl('http://github.com/ChuBu0012/vscode-extension')).toBe(false);
+    expect(isAllowedExternalUrl('https://evil.example.com/phish')).toBe(false);
+    expect(isAllowedExternalUrl('javascript:alert(1)')).toBe(false);
+  });
 });

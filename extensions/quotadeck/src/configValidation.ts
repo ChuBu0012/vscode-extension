@@ -77,7 +77,18 @@ export function sanitizeCustomProviders(raw: unknown): CustomProviderConfig[] {
     const obj = item as Record<string, unknown>;
     const id = typeof obj.id === 'string' ? obj.id.trim().toLowerCase() : '';
     const name = typeof obj.name === 'string' ? obj.name.trim() : '';
-    const valuePath = typeof obj.valuePath === 'string' ? obj.valuePath.trim() : '';
+    const valueSource = obj.valueSource === 'header' ? 'header' : 'body';
+    const headerName = typeof obj.headerName === 'string' && obj.headerName.trim()
+      ? obj.headerName.trim().toLowerCase()
+      : undefined;
+    const limitHeaderName = typeof obj.limitHeaderName === 'string' && obj.limitHeaderName.trim()
+      ? obj.limitHeaderName.trim().toLowerCase()
+      : undefined;
+    const resetHeaderName = typeof obj.resetHeaderName === 'string' && obj.resetHeaderName.trim()
+      ? obj.resetHeaderName.trim().toLowerCase()
+      : undefined;
+    const rawValuePath = typeof obj.valuePath === 'string' ? obj.valuePath.trim() : '';
+    const valuePath = rawValuePath || (valueSource === 'header' && headerName ? headerName : '');
     const kind = obj.kind === 'http' || obj.kind === 'cli' ? obj.kind : null;
     if (!id || !VALID_CUSTOM_ID.test(id) || seenIds.has(id) || !name || !valuePath || !kind) {
       continue;
@@ -122,8 +133,12 @@ export function sanitizeCustomProviders(raw: unknown): CustomProviderConfig[] {
       timeoutMs: timeoutRaw,
       secretKey: typeof obj.secretKey === 'string' && obj.secretKey.trim() ? obj.secretKey.trim() : undefined,
       valueType,
+      valueSource: valueSource === 'header' ? 'header' : undefined,
       valuePath,
+      headerName,
+      limitHeaderName,
       resetPath: typeof obj.resetPath === 'string' && obj.resetPath.trim() ? obj.resetPath.trim() : undefined,
+      resetHeaderName,
       budgetCapUsd: sanitizeBudgetCap(obj.budgetCapUsd),
     });
   }

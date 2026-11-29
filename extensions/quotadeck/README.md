@@ -2,7 +2,20 @@
 
 **QuotaDeck** (`pornput-s.quotadeck`) is an **AI monitor** extension for Visual Studio Code, Cursor, Windsurf, Antigravity, and VSCodium that tracks **5-hour and weekly AI coding rate limits**, **session reset countdowns**, **burn-rate pacing**, and **API credit balances** directly in your editor Status Bar and Dashboard.
 
-Designed as an all-in-one **Antigravity monitor**, **Claude Code limit monitor**, and **Codex rate limit tracker**, QuotaDeck also supports **OpenRouter**, **DeepSeek**, **Cline / ClinePass**, and **Custom HTTP JSON or CLI endpoints** with zero telemetry and encrypted `vscode.SecretStorage` key management.
+Designed as an all-in-one **Antigravity monitor**, **Claude Code limit monitor**, **Codex rate limit tracker**, and **GitHub Copilot quota monitor**, QuotaDeck also supports **Gemini CLI**, **OpenRouter**, **DeepSeek**, **Cline / ClinePass**, **1-Click API Presets** (LiteLLM, OpenAI Usage, Anthropic Admin, Groq, Together AI), and **Custom HTTP JSON or CLI endpoints** with zero telemetry and encrypted `vscode.SecretStorage` key management.
+
+![QuotaDeck Dashboard — Dark Theme](https://raw.githubusercontent.com/ChuBu0012/vscode-extension/main/docs/screenshots/quotadeck/dashboard-dark.png)
+
+<details>
+<summary>More Screenshots: Light Theme, Status Bar Tooltip, and 1-Click Presets</summary>
+
+![QuotaDeck Dashboard — Light Theme](https://raw.githubusercontent.com/ChuBu0012/vscode-extension/main/docs/screenshots/quotadeck/dashboard-light.png)
+
+![QuotaDeck Status Bar & Hover Tooltip](https://raw.githubusercontent.com/ChuBu0012/vscode-extension/main/docs/screenshots/quotadeck/statusbar-tooltip.png)
+
+![QuotaDeck Add Agent & 1-Click Presets](https://raw.githubusercontent.com/ChuBu0012/vscode-extension/main/docs/screenshots/quotadeck/add-agent-presets.png)
+
+</details>
 
 ---
 
@@ -50,9 +63,12 @@ code --install-extension quotadeck-<version>.vsix
 | **Antigravity** (`agy`) | 5-hour & weekly pool limits (`Gemini`, `Claude & GPT`) | Runs `agy /usage` on startup & refresh | Yes (`not_connected` when `agy` is missing) |
 | **Claude Code** | 5-hour session, 7-day weekly, Sonnet & Opus limits (`api/oauth/usage`) | macOS Keychain (`Claude Code-credentials`) & `$CLAUDE_CONFIG_DIR/.credentials.json` (`~/.claude`) | Yes (`not_connected` when not signed in) |
 | **Codex** | Primary (5h) & secondary (weekly) rate limits (`wham/usage`) | `$CODEX_HOME/auth.json` (`~/.codex/auth.json`) | Yes (`not_connected` when not signed in) |
+| **GitHub Copilot** | Monthly premium interactions quota & reset date | Silent VS Code GitHub session or PAT (`SecretStorage`) | Yes (`not_connected` when not signed in) |
+| **Gemini CLI** | Quota bucket remaining % & reset countdown | `~/.gemini/oauth_creds.json` | Yes (`not_connected` when not signed in) |
 | **OpenRouter** | Key credit limit remaining or account USD balance | API key via `+ Add Agent` (`SecretStorage`) | Yes until connected |
 | **DeepSeek** | Total balance (`USD` / `CNY`) + optional budget cap `%` | API key via `+ Add Agent` (`SecretStorage`) | Yes until connected |
 | **Cline / ClinePass** | 5h / weekly plan utilization or pay-as-you-go balance | Token via `+ Add Agent` (`SecretStorage`) | Yes until connected |
+| **1-Click Presets** | LiteLLM Proxy, OpenAI Platform Costs, Anthropic Admin, Groq & Together headers | `+ Add Agent -> Preset API / Gateway` (`SecretStorage`) | Shown once configured |
 | **Custom HTTP / CLI** | Any `https://` or `localhost` JSON API or local CLI command | Guided wizard in `+ Add Agent` or `quotadeck.customProviders` | Shown once configured |
 
 ### What Each Monitor Tracks

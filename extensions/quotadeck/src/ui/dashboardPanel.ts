@@ -7,6 +7,21 @@ import { HistoryPoint, MonitorConfig, ProviderSnapshot, averageRemainingPct } fr
 
 export type DashboardConfigKey = 'displayMode' | 'statusBarProviders' | 'pollingIntervalSeconds' | 'smartPolling';
 
+const ALLOWED_EXTERNAL_HOSTS = new Set([
+  'marketplace.visualstudio.com',
+  'open-vsx.org',
+  'github.com',
+]);
+
+export function isAllowedExternalUrl(rawUrl: string): boolean {
+  try {
+    const parsed = new URL(rawUrl);
+    return parsed.protocol === 'https:' && ALLOWED_EXTERNAL_HOSTS.has(parsed.hostname.toLowerCase());
+  } catch {
+    return false;
+  }
+}
+
 export interface DashboardCallbacks {
   onRefresh: () => Promise<void>;
   onClearHistory: () => Promise<void>;
@@ -14,6 +29,7 @@ export interface DashboardCallbacks {
   onConnectProvider?: (providerId?: string) => Promise<string | void>;
   onDisconnectProvider?: (providerId: string) => Promise<void>;
   onRemoveCustomProvider?: (providerId: string) => Promise<void>;
+  onCopySummary?: () => Promise<string | void>;
 }
 
 export class DashboardPanel implements vscode.Disposable {
@@ -111,6 +127,19 @@ export class DashboardPanel implements vscode.Disposable {
             }
           } finally {
             this.postActionDone();
+          }
+        } else if (message.command === 'copySummary') {
+          let notice: string | void = undefined;
+          try {
+            if (this.callbacks.onCopySummary) {
+              notice = await this.callbacks.onCopySummary();
+            }
+          } finally {
+            this.postActionDone(typeof notice === 'string' ? notice : undefined);
+          }
+        } else if (message.command === 'openExternal') {
+          if (typeof message.url === 'string' && isAllowedExternalUrl(message.url)) {
+            await vscode.env.openExternal(vscode.Uri.parse(message.url));
           }
         } else if (message.command === 'ready') {
           this.postState();
@@ -387,6 +416,16 @@ export class DashboardPanel implements vscode.Disposable {
         </div>
       </div>
     </div>
+    <footer class="board-footer">
+      <button type="button" class="btn-subtle btn-compact" id="copySummaryBtn" title="Copy sanitized quota snapshot to clipboard">Copy Summary</button>
+      <div class="footer-links">
+        <button type="button" class="footer-link" data-external-url="https://marketplace.visualstudio.com/items?itemName=pornput-s.quotadeck&ssr=false#review-details">Rate on Marketplace</button>
+        <span class="footer-sep">·</span>
+        <button type="button" class="footer-link" data-external-url="https://open-vsx.org/extension/pornput-s/quotadeck">Rate on Open VSX</button>
+        <span class="footer-sep">·</span>
+        <button type="button" class="footer-link" data-external-url="https://github.com/ChuBu0012/vscode-extension/issues">GitHub</button>
+      </div>
+    </footer>
   </main>
 
   <script nonce="${nonce}" src="${scriptUri}"></script>

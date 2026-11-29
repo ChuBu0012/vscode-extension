@@ -1,20 +1,24 @@
 import * as vscode from 'vscode';
 import { readMonitorConfig } from '../config';
+import { COPILOT_SECRET_KEY } from '../providers/copilotProvider';
+import { PRESET_CATALOG } from '../providers/presetCatalog';
 import { SecretStore, providerSecretKey } from '../secrets';
 import { HistoryStore } from '../storage/historyStore';
 import { ProviderSnapshot, QuotaProvider } from '../types';
 import { DashboardPanel } from '../ui/dashboardPanel';
 import { StatusBarController } from '../ui/statusBar';
 
-export const LOCAL_PROVIDER_IDS = new Set(['agy', 'claude', 'codex']);
+export const LOCAL_PROVIDER_IDS = new Set(['agy', 'claude', 'codex', 'gemini-cli']);
 
 export const LOCAL_PROVIDER_META: Record<string, { label: string; description: string }> = {
   agy: { label: 'Antigravity', description: 'Local CLI · Re-check agy /usage' },
   claude: { label: 'Claude Code', description: 'Local OAuth · Re-check Keychain / .credentials.json' },
   codex: { label: 'Codex', description: 'Local OAuth · Re-check ~/.codex/auth.json' },
+  'gemini-cli': { label: 'Gemini CLI', description: 'Local OAuth · Re-check ~/.gemini/oauth_creds.json' },
 };
 
 export const KEY_PROVIDER_LABELS: Record<string, { label: string; prompt: string }> = {
+  copilot: { label: 'GitHub Copilot', prompt: 'Enter your GitHub Personal Access Token (PAT)' },
   openrouter: { label: 'OpenRouter', prompt: 'Enter your OpenRouter API key' },
   deepseek: { label: 'DeepSeek', prompt: 'Enter your DeepSeek API key' },
   cline: { label: 'Cline', prompt: 'Enter your Cline API / session token' },
@@ -155,6 +159,140 @@ export function createProviderOnboardingFlows(deps: OnboardingDependencies) {
     await refreshAll(false, true);
   };
 
+  const addPresetProviderWizard = async (): Promise<void> => {
+    const picked = await vscode.window.showQuickPick(
+      PRESET_CATALOG.map((p) => ({
+        label: p.label,
+        description: p.description,
+        preset: p,
+      })),
+      { placeHolder: 'Select a 1-Click API / Gateway Preset' }
+    );
+    if (!picked) {
+      return;
+    }
+
+    const preset = picked.preset;
+    let baseUrl = preset.defaultBaseUrl;
+    if (preset.needsBaseUrl) {
+      const enteredUrl = (await vscode.window.showInputBox({
+        prompt: `${preset.label} Base URL`,
+        value: preset.defaultBaseUrl ?? '',
+        placeHolder: preset.defaultBaseUrl ?? 'https://your-gateway.example.com',
+        ignoreFocusOut: true,
+      }))?.trim();
+      if (!enteredUrl) {
+        return;
+      }
+      baseUrl = enteredUrl;
+    }
+
+    let budgetCapUsd: number | undefined;
+    if (preset.supportsBudgetCap) {
+      const capStr = (await vscode.window.showInputBox({
+        prompt: 'Optional monthly budget cap in USD (leave empty to show USD amount only)',
+        placeHolder: 'e.g. 50',
+        ignoreFocusOut: true,
+      }))?.trim();
+      if (capStr) {
+        const parsed = Number(capStr);
+        if (Number.isFinite(parsed) && parsed > 0) {
+          budgetCapUsd = parsed;
+        }
+      }
+    }
+
+    const apiKey = (await vscode.window.showInputBox({
+      prompt: preset.secretPrompt,
+      password: true,
+      ignoreFocusOut: true,
+      placeHolder: preset.secretPlaceholder,
+    }))?.trim();
+    if (!apiKey) {
+      return;
+    }
+
+    const cfg = preset.buildConfig({ baseUrl, budgetCapUsd });
+    const existing = readMonitorConfig().customProviders ?? [];
+    let uniqueId = cfg.id;
+    let suffix = 2;
+    while (existing.some((c) => c.id === uniqueId)) {
+      uniqueId = `${cfg.id.slice(0, 20)}-${suffix++}`;
+    }
+    const secretKey = `quotadeck.secret.${uniqueId}`;
+    await secretStore.set(secretKey, apiKey);
+
+    const nextList = [
+      ...existing,
+      {
+        ...cfg,
+        id: uniqueId,
+        secretKey,
+      },
+    ];
+    await vscode.workspace
+      .getConfiguration('quotadeck')
+      .update('customProviders', nextList, vscode.ConfigurationTarget.Global);
+    output.appendLine(`[PRESET] Added preset provider "${cfg.name}" (${uniqueId}).`);
+    vscode.window.setStatusBarMessage(`QuotaDeck: Added ${cfg.name}`, 3500);
+    await refreshAll(false, true);
+  };
+
+  const connectCopilotFlow = async (): Promise<string | void> => {
+    const hasAuthApi = typeof vscode.authentication?.getSession === 'function';
+    let usePat = !hasAuthApi;
+
+    if (hasAuthApi) {
+      const methodPick = await vscode.window.showQuickPick(
+        [
+          {
+            label: 'Use VS Code GitHub Sign-In',
+            description: 'Silent/OAuth via built-in GitHub authentication',
+            mode: 'oauth' as const,
+          },
+          {
+            label: 'Enter GitHub Personal Access Token (PAT)',
+            description: 'Works in VS Code, Cursor, Windsurf, and Antigravity',
+            mode: 'pat' as const,
+          },
+        ],
+        { placeHolder: 'Choose how to connect GitHub Copilot' }
+      );
+      if (!methodPick) {
+        return;
+      }
+      if (methodPick.mode === 'oauth') {
+        const session = await vscode.authentication.getSession('github', ['read:user'], { createIfNone: true });
+        if (!session?.accessToken) {
+          return 'GitHub sign-in cancelled';
+        }
+        await secretStore.delete(COPILOT_SECRET_KEY);
+        output.appendLine('[AUTH] Connected GitHub Copilot via VS Code GitHub session.');
+        vscode.window.setStatusBarMessage('QuotaDeck: Connected GitHub Copilot', 3500);
+        await refreshAll(false, true);
+        return 'Connected GitHub Copilot';
+      }
+      usePat = true;
+    }
+
+    if (usePat) {
+      const pat = (await vscode.window.showInputBox({
+        prompt: KEY_PROVIDER_LABELS.copilot.prompt,
+        password: true,
+        ignoreFocusOut: true,
+        placeHolder: 'github_pat_... or ghp_...',
+      }))?.trim();
+      if (!pat) {
+        return;
+      }
+      await secretStore.set(COPILOT_SECRET_KEY, pat);
+      output.appendLine('[AUTH] Stored GitHub Copilot PAT in SecretStorage.');
+      vscode.window.setStatusBarMessage('QuotaDeck: Connected GitHub Copilot', 3500);
+      await refreshAll(false, true);
+      return 'Connected GitHub Copilot';
+    }
+  };
+
   const removeCustomProviderFlow = async (providerId: string): Promise<void> => {
     const customId = providerId.startsWith('custom:') ? providerId.slice('custom:'.length) : providerId;
     const existing = readMonitorConfig().customProviders ?? [];
@@ -207,6 +345,9 @@ export function createProviderOnboardingFlows(deps: OnboardingDependencies) {
   };
 
   const connectProviderFlow = async (targetId?: string): Promise<string | void> => {
+    if (targetId === 'copilot') {
+      return connectCopilotFlow();
+    }
     if (targetId && LOCAL_PROVIDER_IDS.has(targetId)) {
       return recheckLocalProvider(targetId);
     }
@@ -241,13 +382,22 @@ export function createProviderOnboardingFlows(deps: OnboardingDependencies) {
     if (!chosen) {
       const picked = await vscode.window.showQuickPick(
         [
+          { label: 'GitHub Copilot', description: 'VS Code GitHub Sign-In or PAT', actionType: 'copilot' as const, option: undefined, localId: undefined as string | undefined },
           ...options.map((o) => ({ label: o.label, description: o.description, actionType: 'key' as const, option: o, localId: undefined as string | undefined })),
           ...localEntries.map((l) => ({ label: l.label, description: l.description, actionType: 'local' as const, option: undefined, localId: l.id })),
+          { label: '$(sparkle) Preset API / Gateway', description: '1-Click setup: LiteLLM, OpenAI Usage, Anthropic Admin, Groq, Together', actionType: 'preset' as const, option: undefined, localId: undefined as string | undefined },
           { label: '$(plus) Custom HTTP / CLI Endpoint', description: 'Add your own API endpoint or CLI tool', actionType: 'custom' as const, option: undefined, localId: undefined as string | undefined },
         ],
         { placeHolder: 'Add Agent / Connect Provider' }
       );
       if (!picked) {
+        return;
+      }
+      if (picked.actionType === 'copilot') {
+        return connectCopilotFlow();
+      }
+      if (picked.actionType === 'preset') {
+        await addPresetProviderWizard();
         return;
       }
       if (picked.actionType === 'custom') {

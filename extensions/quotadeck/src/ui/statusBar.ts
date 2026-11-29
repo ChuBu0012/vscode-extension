@@ -25,6 +25,8 @@ export function resolveStatusBarKey(providerId: string, poolId: string): string 
   }
   if (providerId === 'claude' && poolId === 'claude-main') return 'claude';
   if (providerId === 'codex' && poolId === 'codex-main') return 'codex';
+  if (providerId === 'copilot' && poolId === 'copilot-main') return 'copilot';
+  if (providerId === 'gemini-cli' && poolId === 'gemini-cli-main') return 'gemini-cli';
   if (providerId === 'openrouter' && poolId === 'openrouter-main') return 'openrouter';
   if (providerId === 'deepseek' && poolId === 'deepseek-main') return 'deepseek';
   if (providerId === 'cline' && poolId === 'cline-main') return 'cline';
@@ -37,6 +39,8 @@ function getStatusBarTag(sbKey: string, shortCode: string): string {
   if (sbKey === 'agy-claude') return 'AGY-C';
   if (sbKey === 'claude') return 'CL';
   if (sbKey === 'codex') return 'CX';
+  if (sbKey === 'copilot') return 'CP';
+  if (sbKey === 'gemini-cli') return 'GM';
   if (sbKey === 'openrouter') return 'OR';
   if (sbKey === 'deepseek') return 'DS';
   if (sbKey === 'cline') return 'CN';

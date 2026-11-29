@@ -35,9 +35,34 @@ export function extractJsonPath(root: unknown, dotPath: string): unknown {
   return current;
 }
 
+export function expandSafeUrlTemplates(rawUrl: string, now = new Date()): string {
+  const year = now.getUTCFullYear();
+  const month = String(now.getUTCMonth() + 1).padStart(2, '0');
+  const day = String(now.getUTCDate()).padStart(2, '0');
+  const todayIso = `${year}-${month}-${day}`;
+
+  const tomorrow = new Date(Date.UTC(year, now.getUTCMonth(), now.getUTCDate() + 1));
+  const tomorrowIso = tomorrow.toISOString().slice(0, 10);
+  const monthStartIso = `${year}-${month}-01`;
+  const monthStartUnix = String(Math.floor(Date.UTC(year, now.getUTCMonth(), 1) / 1000));
+
+  return rawUrl
+    .replace(/\{\{TODAY_ISO\}\}/g, todayIso)
+    .replace(/\{\{TOMORROW_ISO\}\}/g, tomorrowIso)
+    .replace(/\{\{MONTH_START_ISO\}\}/g, monthStartIso)
+    .replace(/\{\{MONTH_START_UNIX\}\}/g, monthStartUnix);
+}
+
+export interface CustomHttpResponse {
+  ok: boolean;
+  status: number;
+  headers?: { get(name: string): string | null };
+  json: () => Promise<unknown>;
+}
+
 export interface CustomRunnerDeps {
   secretStore?: SecretStore;
-  fetchHttp?: (url: string, init: RequestInit) => Promise<{ ok: boolean; status: number; json: () => Promise<unknown> }>;
+  fetchHttp?: (url: string, init: RequestInit) => Promise<CustomHttpResponse>;
   runCli?: (cmd: string, args: string[], timeoutMs: number) => Promise<string>;
 }
 
@@ -76,8 +101,10 @@ export async function fetchCustomProviderSnapshot(
     }
 
     let payload: unknown;
+    let responseHeaders: { get(name: string): string | null } | undefined;
     if (cfg.kind === 'http') {
-      if (!cfg.url || !isAllowedCustomHttpUrl(cfg.url)) {
+      const expandedUrl = cfg.url ? expandSafeUrlTemplates(cfg.url) : '';
+      if (!expandedUrl || !isAllowedCustomHttpUrl(expandedUrl)) {
         throw new Error('Custom HTTP URL must use https:// or localhost');
       }
       const headers: Record<string, string> = { Accept: 'application/json' };
@@ -101,7 +128,7 @@ export async function fetchCustomProviderSnapshot(
       const timer = setTimeout(() => controller.abort(), timeout);
       try {
         const doFetch = deps?.fetchHttp ?? ((u, init) => fetch(u, init));
-        const res = await doFetch(cfg.url, {
+        const res = await doFetch(expandedUrl, {
           method: cfg.method ?? 'GET',
           headers,
           signal: controller.signal,
@@ -109,7 +136,10 @@ export async function fetchCustomProviderSnapshot(
         if (!res.ok) {
           throw new Error(`HTTP ${res.status}`);
         }
-        payload = await res.json();
+        responseHeaders = res.headers;
+        if (cfg.valueSource !== 'header') {
+          payload = await res.json();
+        }
       } finally {
         clearTimeout(timer);
       }
@@ -122,14 +152,43 @@ export async function fetchCustomProviderSnapshot(
       payload = JSON.parse(stdout.trim());
     }
 
-    const rawVal = extractJsonPath(payload, cfg.valuePath);
-    const numVal = typeof rawVal === 'number' ? rawVal : typeof rawVal === 'string' ? Number(rawVal) : NaN;
-    if (!Number.isFinite(numVal)) {
-      throw new Error(`Value not found at path "${cfg.valuePath}"`);
-    }
+    let numVal = NaN;
+    let resetStr: string | undefined;
 
-    const rawReset = cfg.resetPath ? extractJsonPath(payload, cfg.resetPath) : undefined;
-    const resetStr = typeof rawReset === 'string' ? rawReset : undefined;
+    if (cfg.valueSource === 'header') {
+      const targetHeader = (cfg.headerName || cfg.valuePath).trim().toLowerCase();
+      const rawHeader = responseHeaders?.get(targetHeader);
+      const parsedHeader = rawHeader !== null && rawHeader !== undefined ? Number(rawHeader) : NaN;
+      if (!Number.isFinite(parsedHeader)) {
+        throw new Error(`Header "${targetHeader}" not found or non-numeric`);
+      }
+      if (cfg.limitHeaderName && (cfg.valueType === 'percentage' || cfg.valueType === 'used_percentage')) {
+        const rawLimit = responseHeaders?.get(cfg.limitHeaderName.trim().toLowerCase());
+        const limitVal = rawLimit !== null && rawLimit !== undefined ? Number(rawLimit) : NaN;
+        if (Number.isFinite(limitVal) && limitVal > 0) {
+          numVal = (parsedHeader / limitVal) * 100;
+        } else {
+          numVal = parsedHeader;
+        }
+      } else {
+        numVal = parsedHeader;
+      }
+      if (cfg.resetHeaderName) {
+        const rawResetHeader = responseHeaders?.get(cfg.resetHeaderName.trim().toLowerCase());
+        if (rawResetHeader && rawResetHeader.trim()) {
+          resetStr = rawResetHeader.trim();
+        }
+      }
+    } else {
+      const rawVal = extractJsonPath(payload, cfg.valuePath);
+      numVal = typeof rawVal === 'number' ? rawVal : typeof rawVal === 'string' ? Number(rawVal) : NaN;
+      if (!Number.isFinite(numVal)) {
+        throw new Error(`Value not found at path "${cfg.valuePath}"`);
+      }
+
+      const rawReset = cfg.resetPath ? extractJsonPath(payload, cfg.resetPath) : undefined;
+      resetStr = typeof rawReset === 'string' ? rawReset : undefined;
+    }
 
     const pool: ModelPoolSnapshot = {
       id: `${cfg.id}-main`,

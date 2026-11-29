@@ -69,8 +69,12 @@ export interface CustomProviderConfig {
   timeoutMs?: number;
   secretKey?: string;
   valueType: 'percentage' | 'used_percentage' | 'balance_usd';
+  valueSource?: 'body' | 'header';
   valuePath: string;
+  headerName?: string;
+  limitHeaderName?: string;
   resetPath?: string;
+  resetHeaderName?: string;
   budgetCapUsd?: number;
 }
 
