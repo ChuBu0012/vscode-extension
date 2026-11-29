@@ -2,6 +2,7 @@ import { execFile } from 'child_process';
 import { promisify } from 'util';
 import { isAllowedCustomHttpUrl } from '../configValidation';
 import { SecretStore } from '../secrets';
+import { parseDurationToIso } from '../timeFormat';
 import { CustomProviderConfig, ModelPoolSnapshot, ProviderSnapshot } from '../types';
 
 const execFileAsync = promisify(execFile);
@@ -128,9 +129,11 @@ export async function fetchCustomProviderSnapshot(
       const timer = setTimeout(() => controller.abort(), timeout);
       try {
         const doFetch = deps?.fetchHttp ?? ((u, init) => fetch(u, init));
+        const method = cfg.method ?? 'GET';
         const res = await doFetch(expandedUrl, {
-          method: cfg.method ?? 'GET',
+          method,
           headers,
+          body: method === 'POST' && cfg.body ? cfg.body : undefined,
           signal: controller.signal,
         });
         if (!res.ok) {
@@ -176,7 +179,7 @@ export async function fetchCustomProviderSnapshot(
       if (cfg.resetHeaderName) {
         const rawResetHeader = responseHeaders?.get(cfg.resetHeaderName.trim().toLowerCase());
         if (rawResetHeader && rawResetHeader.trim()) {
-          resetStr = rawResetHeader.trim();
+          resetStr = parseDurationToIso(rawResetHeader.trim()) ?? rawResetHeader.trim();
         }
       }
     } else {

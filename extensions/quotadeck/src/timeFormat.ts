@@ -1,3 +1,33 @@
+export function parseDurationToIso(raw: string | undefined, nowMs = Date.now()): string | undefined {
+  if (!raw) {
+    return undefined;
+  }
+  const trimmed = raw.trim();
+  if (!trimmed) {
+    return undefined;
+  }
+  if (Number.isFinite(Date.parse(trimmed))) {
+    return trimmed;
+  }
+  const tokenRe = /(\d+(?:\.\d+)?)(ms|h|m|s)/gi;
+  let totalMs = 0;
+  let matched = false;
+  let m: RegExpExecArray | null;
+  while ((m = tokenRe.exec(trimmed)) !== null) {
+    matched = true;
+    const val = Number(m[1]);
+    const unit = m[2].toLowerCase();
+    if (unit === 'h') totalMs += val * 3600_000;
+    else if (unit === 'm') totalMs += val * 60_000;
+    else if (unit === 's') totalMs += val * 1000;
+    else if (unit === 'ms') totalMs += val;
+  }
+  if (!matched || totalMs <= 0) {
+    return undefined;
+  }
+  return new Date(nowMs + totalMs).toISOString();
+}
+
 export function parseAgyResetTimestamp(raw: string | undefined): number | null {
   if (!raw) {
     return null;

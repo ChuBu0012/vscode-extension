@@ -67,7 +67,7 @@ describe('presetCatalog & header/template custom runner', () => {
 
     expect(snap.status).toBe('live');
     expect(snap.pools[0].remainingPct).toBe(75);
-    expect(snap.pools[0].fiveHourReset).toBe('2m30s');
+    expect(Number.isFinite(Date.parse(snap.pools[0].fiveHourReset!))).toBe(true);
   });
 
   it('builds valid configs for all presets in PRESET_CATALOG', () => {

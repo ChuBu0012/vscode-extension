@@ -1,5 +1,14 @@
 # Changelog
 
+## 0.5.1
+- **Groq (`GQ`) Native Provider**:
+  - Added native **Groq** support reading `x-ratelimit-limit-requests`, `x-ratelimit-remaining-requests`, `x-ratelimit-reset-requests`, `x-ratelimit-limit-tokens`, `x-ratelimit-remaining-tokens`, and `x-ratelimit-reset-tokens` from `POST /openai/v1/chat/completions` (`openai/gpt-oss-120b` default probe with automatic `/openai/v1/models` fallback on HTTP `404`).
+  - Added Go/Groq duration string parsing (`parseDurationToIso`, e.g. `1m26.4s`, `547ms`) and `POST` `body` support for custom HTTP providers.
+- **Dashboard UX & Disconnect Fixes**:
+  - Replaced inline `Disconnect` / `Remove` buttons on provider cards with a compact `...` actions menu (`Update Key`, `Disconnect` / `Remove`) and expanded key-provider actions to `copilot`, `moonshot`, `siliconflow`, and `groq`.
+  - Fixed `GitHub Copilot` re-connecting automatically via silent VS Code GitHub session immediately after clicking `Disconnect` (`COPILOT_DISCONNECTED_KEY`).
+  - Added collapsible/expandable AI provider sections with persisted collapsed state.
+
 ## 0.5.0
 - **Smart Refresh v2**:
   - **Focus-Return `60s` Cooldown**: Automatically refreshes active providers when returning focus to VS Code after `>= 60s` since the last check.

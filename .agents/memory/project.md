@@ -29,6 +29,9 @@ Build customized, high-utility VS Code extensions for personal use and developer
   2. **Wave 3 Official Providers & Presets**: `Moonshot / Kimi` (`KM`), `SiliconFlow` (`SF`), and `Mistral` / `Fireworks AI` / `Cerebras` header presets (pending Phase 0 API/header spikes).
 
 ## Next Steps
+- **Completed (`quotadeck` v0.5.1 — Groq Provider, Collapsible AI Sections & Disconnect Menu — 2026-11-29)**:
+  1. Added native `GroqProvider` (`GQ`) parsing `x-ratelimit-*` headers from `POST /openai/v1/chat/completions` (`openai/gpt-oss-120b` + `/models` 404 fallback), `parseDurationToIso()`, and `POST` `body` support in `customProviderRunner.ts`.
+  2. Replaced inline `Disconnect` / `Remove` buttons with a compact `...` actions menu, fixed `GitHub Copilot` explicit disconnect persistence (`COPILOT_DISCONNECTED_KEY`), and added collapsible AI provider sections (`collapsedProviders` in `ViewState`).
 - **Completed (`quotadeck` v0.5.0 — Smart Refresh v2 & Wave 3 Official Providers — 2026-11-29)**:
   1. Upgraded `pollingPolicy.ts` & `extension.ts` with Focus-Return `60s` cooldown, Depleted (`0%`) skip-until-reset, and Per-Provider Cadence isolation.
   2. Added `MoonshotProvider` (`KM`, `.ai`/`.cn` auto fallback), `SiliconFlowProvider` (`SF`), and `Mistral` / `Fireworks AI` / `Cerebras` rate-limit header presets in `presetCatalog.ts`.

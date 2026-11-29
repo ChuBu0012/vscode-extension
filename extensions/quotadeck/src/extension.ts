@@ -24,6 +24,7 @@ import { GitHubCopilotProvider } from './providers/copilotProvider';
 import { fetchCustomProviderSnapshot } from './providers/customProviderRunner';
 import { DeepSeekProvider } from './providers/deepSeekProvider';
 import { GeminiCliProvider } from './providers/geminiCliProvider';
+import { GroqProvider } from './providers/groqProvider';
 import { MoonshotProvider } from './providers/moonshotProvider';
 import { OpenRouterProvider } from './providers/openRouterProvider';
 import { SiliconFlowProvider } from './providers/siliconFlowProvider';
@@ -65,6 +66,7 @@ export function activate(context: vscode.ExtensionContext): void {
     new ClineProvider({ secretStore }),
     new MoonshotProvider({ secretStore }),
     new SiliconFlowProvider({ secretStore }),
+    new GroqProvider({ secretStore }),
   ];
 
   const statusBar = new StatusBarController();

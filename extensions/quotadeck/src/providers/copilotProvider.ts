@@ -7,6 +7,7 @@ import {
 import { SecretStore } from '../secrets';
 
 export const COPILOT_SECRET_KEY = 'quotadeck.key.copilot';
+export const COPILOT_DISCONNECTED_KEY = 'quotadeck.disconnected.copilot';
 const COPILOT_USER_URL = 'https://api.github.com/copilot_internal/user';
 
 interface RawCopilotQuotaBucket {
@@ -122,6 +123,21 @@ export class GitHubCopilotProvider implements QuotaProvider {
   }
 
   async fetchSnapshot(_config: MonitorConfig): Promise<ProviderSnapshot> {
+    const isDisconnected = (await this.deps.secretStore.get(COPILOT_DISCONNECTED_KEY)) === '1';
+    if (isDisconnected) {
+      this.cachedSnapshot = null;
+      return {
+        id: this.id,
+        shortCode: 'CP',
+        name: 'GitHub Copilot',
+        status: 'not_connected',
+        sourceKind: 'Not connected',
+        pools: [],
+        requiresConnect: true,
+        note: 'GitHub Copilot disconnected — reconnect in + Add Agent',
+      };
+    }
+
     const pat = (await this.deps.secretStore.get(COPILOT_SECRET_KEY))?.trim();
     const token = pat || (await this.deps.getVscodeGitHubSession?.(false))?.trim();
 

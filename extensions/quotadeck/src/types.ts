@@ -66,6 +66,7 @@ export interface CustomProviderConfig {
   url?: string;
   method?: 'GET' | 'POST';
   headers?: Record<string, string>;
+  body?: string;
   command?: string;
   args?: string[];
   timeoutMs?: number;

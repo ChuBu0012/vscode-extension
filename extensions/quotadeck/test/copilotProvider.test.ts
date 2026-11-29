@@ -1,5 +1,6 @@
 import { describe, expect, it } from 'bun:test';
 import {
+  COPILOT_DISCONNECTED_KEY,
   COPILOT_SECRET_KEY,
   GitHubCopilotProvider,
   parseCopilotUserResponse,
@@ -108,5 +109,17 @@ describe('GitHubCopilotProvider & parseCopilotUserResponse', () => {
     expect(usedAuth).toBe('Bearer github_pat_explicit');
     expect(snap.status).toBe('live');
     expect(snap.pools[0].remainingPct).toBe(100);
+  });
+
+  it('stays not_connected after explicit disconnect even if VS Code GitHub session exists', async () => {
+    const secrets = makeSecretStore({ [COPILOT_DISCONNECTED_KEY]: '1' });
+    const provider = new GitHubCopilotProvider({
+      secretStore: secrets,
+      getVscodeGitHubSession: async () => 'ghu_should_not_be_used',
+    });
+
+    const snap = await provider.fetchSnapshot(baseConfig);
+    expect(snap.status).toBe('not_connected');
+    expect(snap.requiresConnect).toBe(true);
   });
 });

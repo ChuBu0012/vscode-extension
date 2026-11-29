@@ -130,6 +130,7 @@ export function sanitizeCustomProviders(raw: unknown): CustomProviderConfig[] {
       url: typeof obj.url === 'string' ? obj.url.trim() : undefined,
       method: obj.method === 'POST' ? 'POST' : 'GET',
       headers: Object.keys(headers).length > 0 ? headers : undefined,
+      body: typeof obj.body === 'string' ? obj.body : undefined,
       command: typeof obj.command === 'string' ? obj.command.trim() : undefined,
       args,
       timeoutMs: timeoutRaw,

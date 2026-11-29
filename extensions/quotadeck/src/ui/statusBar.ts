@@ -32,6 +32,7 @@ export function resolveStatusBarKey(providerId: string, poolId: string): string 
   if (providerId === 'cline' && poolId === 'cline-main') return 'cline';
   if (providerId === 'moonshot' && poolId === 'moonshot-main') return 'moonshot';
   if (providerId === 'siliconflow' && poolId === 'siliconflow-main') return 'siliconflow';
+  if (providerId === 'groq' && poolId === 'groq-requests') return 'groq';
   if (providerId.startsWith('custom:')) return providerId;
   return null;
 }
@@ -48,6 +49,7 @@ function getStatusBarTag(sbKey: string, shortCode: string): string {
   if (sbKey === 'cline') return 'CN';
   if (sbKey === 'moonshot') return 'KM';
   if (sbKey === 'siliconflow') return 'SF';
+  if (sbKey === 'groq') return 'GQ';
   return shortCode.toUpperCase();
 }
 

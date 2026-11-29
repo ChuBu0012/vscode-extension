@@ -1,6 +1,6 @@
 import * as vscode from 'vscode';
 import { readMonitorConfig } from '../config';
-import { COPILOT_SECRET_KEY } from '../providers/copilotProvider';
+import { COPILOT_DISCONNECTED_KEY, COPILOT_SECRET_KEY } from '../providers/copilotProvider';
 import { PRESET_CATALOG } from '../providers/presetCatalog';
 import { SecretStore, providerSecretKey } from '../secrets';
 import { HistoryStore } from '../storage/historyStore';
@@ -24,6 +24,7 @@ export const KEY_PROVIDER_LABELS: Record<string, { label: string; prompt: string
   cline: { label: 'Cline', prompt: 'Enter your Cline API / session token' },
   moonshot: { label: 'Moonshot / Kimi', prompt: 'Enter your Moonshot / Kimi API key' },
   siliconflow: { label: 'SiliconFlow', prompt: 'Enter your SiliconFlow API key' },
+  groq: { label: 'Groq', prompt: 'Enter your Groq API key (gsk_...)' },
 };
 
 export interface OnboardingDependencies {
@@ -268,6 +269,7 @@ export function createProviderOnboardingFlows(deps: OnboardingDependencies) {
         if (!session?.accessToken) {
           return 'GitHub sign-in cancelled';
         }
+        await secretStore.delete(COPILOT_DISCONNECTED_KEY);
         await secretStore.delete(COPILOT_SECRET_KEY);
         output.appendLine('[AUTH] Connected GitHub Copilot via VS Code GitHub session.');
         vscode.window.setStatusBarMessage('QuotaDeck: Connected GitHub Copilot', 3500);
@@ -287,6 +289,7 @@ export function createProviderOnboardingFlows(deps: OnboardingDependencies) {
       if (!pat) {
         return;
       }
+      await secretStore.delete(COPILOT_DISCONNECTED_KEY);
       await secretStore.set(COPILOT_SECRET_KEY, pat);
       output.appendLine('[AUTH] Stored GitHub Copilot PAT in SecretStorage.');
       vscode.window.setStatusBarMessage('QuotaDeck: Connected GitHub Copilot', 3500);
@@ -379,6 +382,7 @@ export function createProviderOnboardingFlows(deps: OnboardingDependencies) {
       { id: 'cline', label: 'Cline / ClinePass', description: 'Official API · 5h/Weekly limits & balance', secretKey: providerSecretKey('cline'), prompt: KEY_PROVIDER_LABELS.cline.prompt },
       { id: 'moonshot', label: 'Moonshot / Kimi', description: 'Official API · Available balance (.ai / .cn)', secretKey: providerSecretKey('moonshot'), prompt: KEY_PROVIDER_LABELS.moonshot.prompt },
       { id: 'siliconflow', label: 'SiliconFlow', description: 'Official API · Account balance', secretKey: providerSecretKey('siliconflow'), prompt: KEY_PROVIDER_LABELS.siliconflow.prompt },
+      { id: 'groq', label: 'Groq', description: 'Official API · Requests & Tokens rate limits (headers)', secretKey: providerSecretKey('groq'), prompt: KEY_PROVIDER_LABELS.groq.prompt },
       ...customEntries,
     ];
 
@@ -461,6 +465,9 @@ export function createProviderOnboardingFlows(deps: OnboardingDependencies) {
     }
 
     await secretStore.delete(chosen.secretKey);
+    if (chosen.id === 'copilot') {
+      await secretStore.set(COPILOT_DISCONNECTED_KEY, '1');
+    }
     output.appendLine(`[AUTH] Removed credentials for ${chosen.id} from SecretStorage.`);
     vscode.window.setStatusBarMessage(`QuotaDeck: Disconnected ${chosen.label}`, 3500);
     await refreshAll(false, true);
