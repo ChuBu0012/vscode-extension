@@ -493,10 +493,14 @@ describe('StatusBarController & DashboardPanel & extension.ts', () => {
     expect(dom.elements.get('mainShell')!.classList.contains('grid-mode')).toBe(false);
     expect(dom.getWebviewState().limitsLayout).toBe('list');
 
-    // History stats are collapsed by default; clicking historyToggleBtn expands them
+    // History stats are open by default with chevron icon; clicking historyToggleBtn collapses them
     expect(dom.elements.get('historyBody')!.classList.contains('collapsed')).toBe(false);
+    expect(dom.elements.get('historyToggleBtn')!.getAttribute('aria-expanded')).toBe('true');
+    expect(dom.elements.get('historyToggleBtn')!.innerHTML).not.toContain('Hide Graph');
     dom.elements.get('historyToggleBtn')!.dispatch('click');
     expect(dom.elements.get('historyBody')!.classList.contains('collapsed')).toBe(true);
+    expect(dom.elements.get('historyToggleBtn')!.getAttribute('aria-expanded')).toBe('false');
+    expect(dom.getWebviewState().historyOpen).toBe(false);
 
     dom.elements.get('refreshBtn')!.dispatch('click');
     expect(dom.sentMessages).toContainEqual({ command: 'refresh' });
@@ -806,7 +810,15 @@ describe('StatusBarController & DashboardPanel & extension.ts', () => {
       sampleSnapshots,
       [],
       { ...sampleConfig, pollingIntervalSeconds: 300, smartPolling: true },
-      { mode: 'active', intervalSeconds: 60, baseSeconds: 300, smartEnabled: true, activeRemainingCooldown: 3 }
+      {
+        mode: 'active',
+        intervalSeconds: 60,
+        baseSeconds: 300,
+        smartEnabled: true,
+        activeRemainingCooldown: 3,
+        urgencyReason: 'low',
+        nextPollAtMs: Date.now() + 45_000,
+      }
     );
     const dom = createMockDom(lastCreatedPanel!.webview.html);
     dom.mockWindow.dispatchMessage({
@@ -815,12 +827,21 @@ describe('StatusBarController & DashboardPanel & extension.ts', () => {
         snapshots: sampleSnapshots,
         history: [],
         config: { ...sampleConfig, pollingIntervalSeconds: 300, smartPolling: true },
-        pollStatus: { mode: 'active', intervalSeconds: 60, baseSeconds: 300, smartEnabled: true, activeRemainingCooldown: 3 },
+        pollStatus: {
+          mode: 'active',
+          intervalSeconds: 60,
+          baseSeconds: 300,
+          smartEnabled: true,
+          activeRemainingCooldown: 3,
+          urgencyReason: 'low',
+          nextPollAtMs: Date.now() + 45_000,
+        },
         updatedAt: '14:42:00',
       },
     });
 
-    expect(dom.elements.get('updatedAt')!.textContent).toContain('Active 1m (Smart)');
+    expect(dom.elements.get('updatedAt')!.textContent).toContain('Active 1m (low)');
+    expect(dom.elements.get('updatedAt')!.textContent).toContain('Next ');
     expect(dom.elements.get('pollIntervalSelect')!.value).toBe('300');
     expect(dom.elements.get('smartPollBtn')!.classList.contains('active')).toBe(true);
 

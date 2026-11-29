@@ -2,7 +2,7 @@
   "name": "quotadeck",
   "displayName": "QuotaDeck — AI Usage & Limit Monitor",
   "description": "AI monitor for Antigravity, Claude Code, Codex, OpenRouter, DeepSeek, and Cline. Track 5-hour & weekly rate limits, quota resets, and API credit balances in the VS Code status bar.",
-  "version": "0.3.3",
+  "version": "0.3.4",
   "publisher": "pornput-s",
   "author": {
     "name": "pornput.s"

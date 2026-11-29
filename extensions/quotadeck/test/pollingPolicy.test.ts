@@ -3,6 +3,7 @@ import {
   computeNextPollDelayMs,
   computeQuotaSignature,
   computeSmartPollDelay,
+  detectUrgentQuotaOrPace,
   findEarliestResetMs,
   hasQuotaOrBalanceDrop,
 } from '../src/pollingPolicy';
@@ -141,5 +142,37 @@ describe('pollingPolicy', () => {
     });
     expect(fixed.delayMs).toBe(30_000);
     expect(fixed.status.mode).toBe('fixed');
+    expect(fixed.status.nextPollAtMs).toBe(now + 30_000);
+  });
+
+  it('escalates smart polling on low quota, fast pace, and imminent reset (<= 2m)', () => {
+    const now = Date.parse('2026-11-29T00:00:00Z');
+    const lowSnaps = makeSnap(15, 60, new Date(now + 3 * 3600_000).toISOString());
+    expect(detectUrgentQuotaOrPace(lowSnaps, { lowThresholdPct: 20, nowMs: now })).toBe('low');
+
+    const urgentLow = computeSmartPollDelay({
+      baseIntervalSeconds: 300,
+      smartEnabled: true,
+      activeBurstRemaining: 0,
+      unchangedStreak: 2,
+      nowMs: now,
+      earliestResetMs: null,
+      urgencyReason: 'low',
+    });
+    expect(urgentLow.delayMs).toBe(60_000);
+    expect(urgentLow.status.mode).toBe('active');
+    expect(urgentLow.status.urgencyReason).toBe('low');
+    expect(urgentLow.status.nextPollAtMs).toBe(now + 60_000);
+
+    const imminent = computeSmartPollDelay({
+      baseIntervalSeconds: 300,
+      smartEnabled: true,
+      activeBurstRemaining: 0,
+      unchangedStreak: 2,
+      nowMs: now,
+      earliestResetMs: now + 90_000,
+    });
+    expect(imminent.delayMs).toBe(30_000);
+    expect(imminent.status.urgencyReason).toBe('reset_soon');
   });
 });

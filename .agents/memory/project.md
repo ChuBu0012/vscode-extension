@@ -24,6 +24,10 @@ Build customized, high-utility VS Code extensions for personal use and developer
 2. `quotadeck` (`QuotaDeck — AI Usage & Limits`, renamed from `ai-usage-monitor`): Monitors exact quotas for **Antigravity** (`5h` + `Weekly` via `agy` CLI), **Claude Code** (Anthropic OAuth Usage API), and **Codex** (`~/.codex/auth.json` → `chatgpt.com/backend-api/wham/usage`). Includes global **Left / Used** toggle (`quotadeck.displayMode`), configurable inline **Status Bar Visibility** (`quotadeck.statusBarProviders`), friendly `<= 20%` warning color, Adaptive Backoff Polling (`1x -> 2x -> 4x`, max 30m), Provider-First List/Grid Dashboard with Sort/Filter + collapsible `Usage History`, and `256x256` `resources/icon.png`.
 
 ## Next Steps
+- **Completed (`quotadeck` v0.3.4 — Smart Reload, Insights & Default-Open History — 2026-11-29)**:
+  1. Upgraded `pollingPolicy.ts` & `extension.ts` with urgency-tiered Smart Reload (`drop`, `low`, `fast_pace`, `reset_soon <= 2m`) and zero-IPC live countdown (`nextPollAtMs`).
+  2. Added `historyInsights.ts` (`shouldRecordHistoryPoint` 30m heartbeat deduplication + `computeHistoryInsights` reset-safe burn rate & delta), expanded `readRecent(2000)` for `7D`/`30D`, and surfaced dual `5h`/`Weekly` pacing in pool tooltips.
+  3. Set `Usage History` default-open (`savedState.historyOpen !== false`) and replaced `Open Graph` / `Hide Graph` text with a rotating Chevron SVG icon button.
 - **Completed (`quotadeck` v0.3.3 — Store SEO & AEO Metadata — 2026-11-29)**:
   1. Expanded `package.json` `displayName`, `description`, and 30 targeted keywords (`ai-monitor`, `antigravity-monitor`, `claude-limit`, `codex-limit`, etc.).
   2. Updated `README.md` with Quick Facts, Marketplace + Open VSX installation docs, monitor breakdowns, and AEO FAQ answers.
@@ -36,4 +40,5 @@ Build customized, high-utility VS Code extensions for personal use and developer
   2. Implemented `hasQuotaOrBalanceDrop` & `computeSmartPollDelay` (`1m` burst on drop, 3-poll quiet cooldown, then baseline + `1x -> 2x -> 4x` backoff).
   3. Refined UI restraint: minimal borderless `18px` Weekly mini donut rings, chart-only semantic colors, and removed `#limitSortSelect` + `#statusFilterChips`.
   4. Configured `.github/workflows/release.yml` for Visual Studio Marketplace Trusted Publishing (`id-token: write` + `vsce publish --oidc`) and created `.agents/skills/vscode-publishing/SKILL.md`.
-- **Planned (Upcoming)**: Verify `quotadeck-v0.3.2` GitHub Release, Marketplace OIDC, and Open VSX active state; optional Wave 2 providers or 1-click custom endpoint presets later.
+- **Planned (Confirmed Specs Ready)**:
+  1. `specs/v0.4.0-growth/` (confirmed via `/grill-me` 2026-11-29): Repo-hosted Store screenshots (`< 100 KB` `.vsix`), Wave 2 safe/official providers (`GitHub Copilot` dual auth + `Gemini CLI` pending Phase 0 spike), 1-Click endpoint presets, and zero-popup `Copy Summary` + review footer.

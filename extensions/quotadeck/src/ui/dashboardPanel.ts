@@ -1,6 +1,6 @@
 import * as crypto from 'crypto';
 import * as vscode from 'vscode';
-import { computePoolPacing } from '../pacing';
+import { computeDualWindowPacing, computePoolPacing } from '../pacing';
 import { PollStatusInfo } from '../pollingPolicy';
 import { formatResetCountdown, parseAgyResetTimestamp } from '../timeFormat';
 import { HistoryPoint, MonitorConfig, ProviderSnapshot, averageRemainingPct } from '../types';
@@ -160,6 +160,7 @@ export class DashboardPanel implements vscode.Disposable {
         ].filter((c): c is { ms: number; raw: string | undefined } => c !== null);
         resetCandidates.sort((a, b) => a.ms - b.ms);
         const earliest = resetCandidates[0] ?? null;
+        const dualPacing = computeDualWindowPacing(p, fiveHourResetMs, weeklyResetMs);
         return {
           ...p,
           weeklyResetLabel: formatResetCountdown(p.weeklyReset),
@@ -169,6 +170,8 @@ export class DashboardPanel implements vscode.Disposable {
           nextResetMs: earliest ? earliest.ms : null,
           nextResetLabel: earliest ? formatResetCountdown(earliest.raw) : '--',
           pacing: computePoolPacing(p, fiveHourResetMs, weeklyResetMs),
+          fiveHourPacing: dualPacing.fiveHour,
+          weeklyPacing: dualPacing.weekly,
         };
       }),
     }));
@@ -348,10 +351,14 @@ export class DashboardPanel implements vscode.Disposable {
         </div>
         <div class="section-actions">
           <button type="button" class="btn-ghost" id="clearHistoryBtn">Clear</button>
-          <button type="button" class="btn-ghost" id="historyToggleBtn">Open Graph</button>
+          <button type="button" class="btn-ghost btn-icon-only" id="historyToggleBtn" aria-expanded="true" aria-label="Collapse Usage History" title="Collapse Usage History">
+            <svg class="chevron-icon" viewBox="0 0 16 16" fill="none" stroke="currentColor" stroke-width="1.6" aria-hidden="true">
+              <path d="M4 10l4-4 4 4"/>
+            </svg>
+          </button>
         </div>
       </div>
-      <div class="collapsible-body collapsed" id="historyBody">
+      <div class="collapsible-body" id="historyBody">
         <div class="chart-area">
           <div class="section-header">
             <div class="history-select-group">
@@ -370,6 +377,7 @@ export class DashboardPanel implements vscode.Disposable {
               <button type="button" class="range-tab" data-range="30D">30D</button>
             </div>
           </div>
+          <div class="insights-strip" id="historyInsights"></div>
           <div class="chart-popover" id="chartPopover">
             <div class="pop-pct" id="popPct">--%</div>
             <div class="pop-desc" id="popDesc">--</div>

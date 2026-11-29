@@ -1,11 +1,15 @@
+import { computePoolPacing } from './pacing';
 import { parseAgyResetTimestamp } from './timeFormat';
 import { ProviderSnapshot } from './types';
 
 const MAX_BACKOFF_MS = 30 * 60 * 1000;
 export const ACTIVE_BURST_SECONDS = 60;
 export const ACTIVE_COOLDOWN_POLLS = 3;
+export const IMMINENT_RESET_WINDOW_MS = 120_000;
+export const IMMINENT_RESET_CAP_MS = 30_000;
 
 export type PollModeKind = 'active' | 'auto' | 'idle' | 'fixed';
+export type PollUrgencyReason = 'drop' | 'low' | 'fast_pace' | 'reset_soon';
 
 export interface PollStatusInfo {
   mode: PollModeKind;
@@ -13,6 +17,8 @@ export interface PollStatusInfo {
   baseSeconds: number;
   smartEnabled: boolean;
   activeRemainingCooldown: number;
+  nextPollAtMs?: number;
+  urgencyReason?: PollUrgencyReason | null;
 }
 
 export function computeQuotaSignature(snapshots: ProviderSnapshot[]): string {
@@ -109,6 +115,51 @@ export function computeNextPollDelayMs(
   return delayMs;
 }
 
+export function detectUrgentQuotaOrPace(
+  snapshots: ProviderSnapshot[],
+  options?: { lowThresholdPct?: number; lowBalanceUsd?: number; nowMs?: number }
+): PollUrgencyReason | null {
+  const lowPct = options?.lowThresholdPct ?? 20;
+  const lowBal = options?.lowBalanceUsd ?? 1;
+  const nowMs = options?.nowMs ?? Date.now();
+
+  let hasLow = false;
+  let hasFastPace = false;
+
+  for (const s of snapshots) {
+    if (s.status !== 'live') {
+      continue;
+    }
+    for (const p of s.pools) {
+      if (typeof p.remainingPct === 'number' && p.remainingPct > 0 && p.remainingPct <= lowPct) {
+        hasLow = true;
+      } else if (
+        typeof p.remainingPct !== 'number' &&
+        typeof p.balanceAmount === 'number' &&
+        p.balanceAmount > 0 &&
+        p.balanceAmount <= lowBal
+      ) {
+        hasLow = true;
+      }
+
+      const fiveHourResetMs = parseAgyResetTimestamp(p.fiveHourReset);
+      const weeklyResetMs = parseAgyResetTimestamp(p.weeklyReset);
+      const pacing = computePoolPacing(p, fiveHourResetMs, weeklyResetMs, nowMs);
+      if (pacing?.level === 'fast' && (typeof p.remainingPct !== 'number' || p.remainingPct > 0)) {
+        hasFastPace = true;
+      }
+    }
+  }
+
+  if (hasLow) {
+    return 'low';
+  }
+  if (hasFastPace) {
+    return 'fast_pace';
+  }
+  return null;
+}
+
 export function computeSmartPollDelay(params: {
   baseIntervalSeconds: number;
   smartEnabled: boolean;
@@ -116,6 +167,7 @@ export function computeSmartPollDelay(params: {
   unchangedStreak: number;
   nowMs: number;
   earliestResetMs: number | null;
+  urgencyReason?: PollUrgencyReason | null;
 }): { delayMs: number; status: PollStatusInfo } {
   const baseSeconds = Math.max(30, Math.round(params.baseIntervalSeconds));
   if (!params.smartEnabled) {
@@ -128,16 +180,34 @@ export function computeSmartPollDelay(params: {
         baseSeconds,
         smartEnabled: false,
         activeRemainingCooldown: 0,
+        nextPollAtMs: params.nowMs + fixedMs,
+        urgencyReason: null,
       },
     };
   }
 
-  if (params.activeBurstRemaining > 0) {
+  const msUntilReset =
+    params.earliestResetMs !== null && params.earliestResetMs > params.nowMs
+      ? params.earliestResetMs - params.nowMs
+      : null;
+  const isResetSoon = msUntilReset !== null && msUntilReset <= IMMINENT_RESET_WINDOW_MS;
+
+  let effectiveUrgency: PollUrgencyReason | null = null;
+  if (isResetSoon) {
+    effectiveUrgency = 'reset_soon';
+  } else if (params.activeBurstRemaining > 0) {
+    effectiveUrgency = params.urgencyReason ?? 'drop';
+  } else if (params.urgencyReason) {
+    effectiveUrgency = params.urgencyReason;
+  }
+
+  if (params.activeBurstRemaining > 0 || effectiveUrgency !== null) {
     const activeSec = Math.min(baseSeconds, ACTIVE_BURST_SECONDS);
     let delayMs = activeSec * 1000;
-    if (params.earliestResetMs !== null && params.earliestResetMs > params.nowMs) {
-      const msUntilReset = params.earliestResetMs - params.nowMs;
-      if (msUntilReset + 2000 < delayMs) {
+    if (msUntilReset !== null) {
+      if (isResetSoon) {
+        delayMs = Math.min(delayMs, Math.max(5000, Math.min(IMMINENT_RESET_CAP_MS, msUntilReset + 2000)));
+      } else if (msUntilReset + 2000 < delayMs) {
         delayMs = Math.max(5000, msUntilReset + 2000);
       }
     }
@@ -149,6 +219,8 @@ export function computeSmartPollDelay(params: {
         baseSeconds,
         smartEnabled: true,
         activeRemainingCooldown: params.activeBurstRemaining,
+        nextPollAtMs: params.nowMs + delayMs,
+        urgencyReason: effectiveUrgency,
       },
     };
   }
@@ -168,6 +240,8 @@ export function computeSmartPollDelay(params: {
       baseSeconds,
       smartEnabled: true,
       activeRemainingCooldown: 0,
+      nextPollAtMs: params.nowMs + delayMs,
+      urgencyReason: null,
     },
   };
 }

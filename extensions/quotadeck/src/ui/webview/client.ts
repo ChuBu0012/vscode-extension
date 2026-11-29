@@ -1,3 +1,5 @@
+import { computeHistoryInsights } from '../../historyInsights';
+
 interface VsCodeApi {
   postMessage: (msg: unknown) => void;
   getState: () => ViewState | undefined;
@@ -38,6 +40,8 @@ interface PoolPayload {
   balanceCurrency?: string;
   budgetCapAmount?: number;
   pacing?: PacingPayload | null;
+  fiveHourPacing?: PacingPayload | null;
+  weeklyPacing?: PacingPayload | null;
 }
 
 interface SnapshotPayload {
@@ -79,6 +83,8 @@ interface PollStatusPayload {
   baseSeconds: number;
   smartEnabled: boolean;
   activeRemainingCooldown: number;
+  nextPollAtMs?: number;
+  urgencyReason?: 'drop' | 'low' | 'fast_pace' | 'reset_soon' | null;
 }
 
 interface DashboardStatePayload {
@@ -159,6 +165,14 @@ if (layoutGridBtn) {
   });
 }
 
+const formatCountdownSec = (sec: number): string => {
+  const safe = Math.max(0, Math.floor(sec));
+  if (safe < 60) return safe + 's';
+  const m = Math.floor(safe / 60);
+  const s = safe % 60;
+  return s > 0 && m < 5 ? (m + 'm ' + s + 's') : (m + 'm');
+};
+
 const formatShortInterval = (sec: number): string => {
   if (!Number.isFinite(sec) || sec <= 0) return '5m';
   return sec >= 60 ? Math.round(sec / 60) + 'm' : sec + 's';
@@ -209,19 +223,28 @@ if (historyWindowSelect) {
   });
 }
 
-const historyOpenInitial = Boolean(savedState.historyOpen);
-if (historyOpenInitial) {
-  document.getElementById('historyBody')?.classList.remove('collapsed');
+const syncHistoryToggleUi = (collapsed: boolean): void => {
   const toggleBtn = document.getElementById('historyToggleBtn');
-  if (toggleBtn) toggleBtn.textContent = 'Hide Graph';
+  if (!toggleBtn) return;
+  toggleBtn.classList.toggle('collapsed-state', collapsed);
+  toggleBtn.setAttribute('aria-expanded', collapsed ? 'false' : 'true');
+  const label = collapsed ? 'Expand Usage History' : 'Collapse Usage History';
+  toggleBtn.setAttribute('aria-label', label);
+  toggleBtn.setAttribute('title', label);
+};
+
+const historyOpenInitial = savedState.historyOpen !== false;
+const historyBodyEl = document.getElementById('historyBody');
+if (historyBodyEl) {
+  historyBodyEl.classList.toggle('collapsed', !historyOpenInitial);
 }
+syncHistoryToggleUi(!historyOpenInitial);
 
 const toggleHistorySection = (): void => {
   const body = document.getElementById('historyBody');
   if (!body) return;
   const collapsed = body.classList.toggle('collapsed');
-  const toggleBtn = document.getElementById('historyToggleBtn');
-  if (toggleBtn) toggleBtn.textContent = collapsed ? 'Open Graph' : 'Hide Graph';
+  syncHistoryToggleUi(collapsed);
   saveViewState({ historyOpen: !collapsed });
 };
 
@@ -233,6 +256,7 @@ document.getElementById('historyHeaderBar')?.addEventListener('click', toggleHis
 
 let pendingAction: PendingAction | null = null;
 let noticeTimer: ReturnType<typeof setTimeout> | null = null;
+let countdownTimer: ReturnType<typeof setInterval> | null = null;
 
 const setActionNotice = (text: string, autoClearMs?: number): void => {
   if (noticeTimer) {
@@ -362,6 +386,64 @@ function getProviderHistoryValue(entry: HistoryEntryPayload['providers'][number]
   return typeof entry.remainingPct === 'number' && Number.isFinite(entry.remainingPct) ? entry.remainingPct : null;
 }
 
+function renderHistoryInsights(
+  filtered: HistoryEntryPayload[],
+  isUsedGlobal: boolean,
+  win: 'all' | '5h' | 'weekly'
+): void {
+  const stripEl = document.getElementById('historyInsights');
+  if (!stripEl) return;
+
+  const samples = filtered.map((pt) => {
+    const entries = Array.isArray(pt.providers)
+      ? (historyProviderFilter === 'all' ? pt.providers : pt.providers.filter((p) => p.id === historyProviderFilter))
+      : [];
+    const pctVals = entries
+      .map((p) => getProviderHistoryValue(p, win))
+      .filter((v): v is number => v !== null);
+    const balVals = entries
+      .map((p) => (typeof p.balanceAmount === 'number' && Number.isFinite(p.balanceAmount) ? p.balanceAmount : null))
+      .filter((v): v is number => v !== null);
+    return {
+      timestampMs: Date.parse(pt.timestamp),
+      remainingPct: pctVals.length > 0 ? Math.round(pctVals.reduce((s, v) => s + v, 0) / pctVals.length) : null,
+      balanceAmount: balVals.length > 0 ? balVals.reduce((s, v) => s + v, 0) : null,
+    };
+  });
+
+  const summary = computeHistoryInsights(samples);
+  if (summary.sampleCount === 0) {
+    stripEl.innerHTML = '<span class="insight-label">No snapshots in this range.</span>';
+    return;
+  }
+
+  const items: string[] = [];
+  if (summary.avgRemainingPct !== null) {
+    const avgShown = isUsedGlobal ? 100 - summary.avgRemainingPct : summary.avgRemainingPct;
+    items.push('<span class="insight-item"><span class="insight-label">Avg</span><span class="insight-val">' + avgShown + '%</span></span>');
+  }
+  if (summary.minRemainingPct !== null) {
+    const extremeShown = isUsedGlobal ? 100 - summary.minRemainingPct : summary.minRemainingPct;
+    const extremeLbl = isUsedGlobal ? 'Peak' : 'Low';
+    items.push('<span class="insight-item"><span class="insight-label">' + extremeLbl + '</span><span class="insight-val">' + extremeShown + '%</span></span>');
+  }
+  if (summary.burnRatePctPerHour !== null) {
+    items.push('<span class="insight-item"><span class="insight-label">Burn</span><span class="insight-val">' + summary.burnRatePctPerHour.toFixed(1) + '%/h</span></span>');
+  }
+  if (summary.netDeltaPct !== null) {
+    const shownDelta = isUsedGlobal ? -summary.netDeltaPct : summary.netDeltaPct;
+    const sign = shownDelta > 0 ? '+' : '';
+    items.push('<span class="insight-item"><span class="insight-label">Delta</span><span class="insight-val">' + sign + shownDelta + '%</span></span>');
+  } else if (summary.netDeltaUsd !== null) {
+    const sign = summary.netDeltaUsd > 0 ? '+' : '';
+    items.push('<span class="insight-item"><span class="insight-label">USD Delta</span><span class="insight-val">' + sign + '$' + summary.netDeltaUsd.toFixed(2) + '</span></span>');
+  } else if (summary.sampleCount < 2) {
+    items.push('<span class="insight-item"><span class="insight-label">Need 2+ snapshots for trend</span></span>');
+  }
+
+  stripEl.innerHTML = items.join('');
+}
+
 function renderBars(history: HistoryEntryPayload[]): void {
   const barsEl = document.getElementById('barsRow');
   if (!barsEl) return;
@@ -379,6 +461,8 @@ function renderBars(history: HistoryEntryPayload[]): void {
     if (historyWindowFilter === 'all') return true;
     return relevantEntries.some((p) => getProviderHistoryValue(p, historyWindowFilter) !== null);
   });
+
+  renderHistoryInsights(filtered, isUsedGlobal, historyWindowFilter);
 
   const maxBars = currentRange === '24H' ? 12 : 14;
   let pts = filtered;
@@ -401,6 +485,7 @@ function renderBars(history: HistoryEntryPayload[]): void {
     lastPayload.snapshots.forEach((s) => nameMap.set(s.id, s.shortCode || s.name));
   }
 
+  let prevNumericVal: number | null = null;
   barsEl.innerHTML = pts.map((pt, idx) => {
     const entries = Array.isArray(pt.providers)
       ? (historyProviderFilter === 'all' ? pt.providers : pt.providers.filter((p) => p.id === historyProviderFilter))
@@ -412,6 +497,16 @@ function renderBars(history: HistoryEntryPayload[]): void {
       ? Math.round(numericVals.reduce((s, v) => s + v, 0) / numericVals.length)
       : 0;
     const val = numericVals.length > 0 ? (isUsedGlobal ? 100 - avgRemaining : avgRemaining) : 0;
+    let diffLbl = '';
+    if (numericVals.length > 0 && prevNumericVal !== null) {
+      const diff = val - prevNumericVal;
+      if (diff !== 0) {
+        diffLbl = (diff > 0 ? '+' : '') + diff + '% vs prev';
+      }
+    }
+    if (numericVals.length > 0) {
+      prevNumericVal = val;
+    }
     const d = new Date(pt.timestamp);
     const validDate = Number.isFinite(d.getTime());
     const hhmm = validDate
@@ -440,7 +535,7 @@ function renderBars(history: HistoryEntryPayload[]): void {
     const showAxisLbl = pts.length <= 8 || idx % 2 === 0 || idx === pts.length - 1;
     const pctDisplay = numericVals.length > 0 ? String(val) : '--';
 
-    return '<div class="bar-col" data-idx="' + idx + '" data-pct="' + pctDisplay + '" data-unit="' + unitWord + '" data-time="' + esc(fullTime) + '" data-detail="' + esc(detail) + '">' +
+    return '<div class="bar-col" data-idx="' + idx + '" data-pct="' + pctDisplay + '" data-unit="' + unitWord + '" data-time="' + esc(fullTime) + '" data-diff="' + esc(diffLbl) + '" data-detail="' + esc(detail) + '">' +
       '<div class="bar-cap"><div class="bar-fill" style="height:' + (numericVals.length > 0 ? Math.max(3, val) : 12) + '%"></div></div>' +
       '<span class="bar-label">' + (showAxisLbl ? esc(axisLbl) : '') + '</span>' +
     '</div>';
@@ -452,12 +547,15 @@ function renderBars(history: HistoryEntryPayload[]): void {
       const popDesc = document.getElementById('popDesc');
       const popDetail = document.getElementById('popDetail');
       const rawPct = col.getAttribute('data-pct') || '--';
+      const diffLbl = col.getAttribute('data-diff') || '';
       if (popPct) {
         popPct.textContent = rawPct === '--'
           ? 'Balance snapshot'
           : (rawPct + '% ' + (col.getAttribute('data-unit') || 'left'));
       }
-      if (popDesc) popDesc.textContent = 'Snapshot at ' + col.getAttribute('data-time');
+      if (popDesc) {
+        popDesc.textContent = 'Snapshot at ' + col.getAttribute('data-time') + (diffLbl ? ' · ' + diffLbl : '');
+      }
       if (popDetail) popDetail.textContent = col.getAttribute('data-detail') || '';
       document.getElementById('chartPopover')?.classList.add('visible');
     });
@@ -521,8 +619,9 @@ function renderAll(): void {
     const curLabel = formatShortInterval(ps.intervalSeconds);
     const baseLabel = formatShortInterval(ps.baseSeconds);
     if (ps.mode === 'active') {
-      pollStr = ' · Active ' + curLabel + ' (Smart)';
-      pollTitle = 'Usage drop detected — checking every ' + curLabel + ' (baseline ' + baseLabel + ', ' + ps.activeRemainingCooldown + ' quiet checks to cooldown)';
+      const reasonSuffix = ps.urgencyReason ? (' (' + ps.urgencyReason.replace('_', ' ') + ')') : ' (Smart)';
+      pollStr = ' · Active ' + curLabel + reasonSuffix;
+      pollTitle = 'Checking every ' + curLabel + ' (baseline ' + baseLabel + ', ' + ps.activeRemainingCooldown + ' quiet checks to cooldown)';
     } else if (ps.mode === 'idle') {
       pollStr = ' · Idle ' + curLabel;
       pollTitle = 'Quota unchanged — backed off to ' + curLabel + ' (baseline ' + baseLabel + ')';
@@ -531,7 +630,7 @@ function renderAll(): void {
       pollTitle = 'Smart polling off — fixed reload every ' + curLabel;
     } else {
       pollStr = ' · Auto ' + curLabel;
-      pollTitle = 'Auto-reload every ' + baseLabel + ' (Smart mode speeds up to 1m on usage drop)';
+      pollTitle = 'Auto-reload every ' + baseLabel + ' (Smart mode speeds up on usage drop, low quota, or imminent reset)';
     }
   } else {
     const lbl = formatShortInterval(pollSec);
@@ -540,9 +639,40 @@ function renderAll(): void {
   }
   const updatedAtEl = document.getElementById('updatedAt');
   const historyMetaEl = document.getElementById('historyMeta');
-  if (updatedAtEl) {
-    updatedAtEl.textContent = 'Updated ' + updatedAt + pollStr;
+  const renderUpdatedAtLine = (): void => {
+    if (!updatedAtEl) return;
+    const nextMs = ps?.nextPollAtMs;
+    const remSec = typeof nextMs === 'number' ? Math.max(0, Math.ceil((nextMs - Date.now()) / 1000)) : 0;
+    const nextStr = remSec > 0 ? (' · Next ' + formatCountdownSec(remSec)) : '';
+    updatedAtEl.textContent = 'Updated ' + updatedAt + pollStr + nextStr;
     updatedAtEl.setAttribute('title', pollTitle);
+  };
+  renderUpdatedAtLine();
+
+  if (countdownTimer !== null) {
+    clearInterval(countdownTimer);
+    countdownTimer = null;
+  }
+  if (typeof ps?.nextPollAtMs === 'number' && ps.nextPollAtMs > Date.now() && !document.hidden) {
+    const targetPollMs = ps.nextPollAtMs;
+    countdownTimer = setInterval(() => {
+      if (!lastPayload || lastPayload.pollStatus?.nextPollAtMs !== targetPollMs || document.hidden) {
+        if (countdownTimer !== null) {
+          clearInterval(countdownTimer);
+          countdownTimer = null;
+        }
+        return;
+      }
+      if (targetPollMs <= Date.now()) {
+        renderUpdatedAtLine();
+        if (countdownTimer !== null) {
+          clearInterval(countdownTimer);
+          countdownTimer = null;
+        }
+        return;
+      }
+      renderUpdatedAtLine();
+    }, 1000);
   }
   if (historyMetaEl) historyMetaEl.textContent = history.length + ' snapshots';
 
@@ -669,7 +799,11 @@ function renderAll(): void {
     if (hasBal) tooltipParts.push('Balance: ' + formatMoney(pl.balanceAmount, pl.balanceCurrency));
     if (pl.fiveHourReset) tooltipParts.push('5h reset: ' + pl.fiveHourReset);
     if (pl.weeklyReset) tooltipParts.push('Weekly reset: ' + pl.weeklyReset);
-    if (pl.pacing && pl.pacing.detail) tooltipParts.push('Pace: ' + pl.pacing.detail);
+    if (pl.fiveHourPacing?.detail) tooltipParts.push('5h Pace: ' + pl.fiveHourPacing.detail);
+    if (pl.weeklyPacing?.detail) tooltipParts.push('Weekly Pace: ' + pl.weeklyPacing.detail);
+    if (!pl.fiveHourPacing?.detail && !pl.weeklyPacing?.detail && pl.pacing?.detail) {
+      tooltipParts.push('Pace: ' + pl.pacing.detail);
+    }
 
     const providerPill = isFlat
       ? '<span class="provider-code-pill" title="' + esc(s.name) + '">' + esc(s.shortCode) + '</span>'

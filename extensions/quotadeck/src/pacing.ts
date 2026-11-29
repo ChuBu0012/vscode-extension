@@ -111,11 +111,33 @@ export function computeWindowPacing(
   };
 }
 
+export interface DualWindowPacing {
+  fiveHour: PacingSummary | null;
+  weekly: PacingSummary | null;
+}
+
 const LEVEL_RANK: Record<PacingLevel, number> = {
   fast: 3,
   moderate: 2,
   on_pace: 1,
 };
+
+export function computeDualWindowPacing(
+  pool: { fiveHourPct?: number; weeklyPct?: number },
+  fiveHourResetMs: number | null,
+  weeklyResetMs: number | null,
+  nowMs = Date.now()
+): DualWindowPacing {
+  const fiveHour =
+    typeof pool.fiveHourPct === 'number' && typeof fiveHourResetMs === 'number'
+      ? computeWindowPacing('5h', pool.fiveHourPct, fiveHourResetMs, FIVE_HOUR_WINDOW_MS, nowMs)
+      : null;
+  const weekly =
+    typeof pool.weeklyPct === 'number' && typeof weeklyResetMs === 'number'
+      ? computeWindowPacing('weekly', pool.weeklyPct, weeklyResetMs, WEEKLY_WINDOW_MS, nowMs)
+      : null;
+  return { fiveHour, weekly };
+}
 
 export function computePoolPacing(
   pool: { fiveHourPct?: number; weeklyPct?: number },
@@ -123,15 +145,8 @@ export function computePoolPacing(
   weeklyResetMs: number | null,
   nowMs = Date.now()
 ): PacingSummary | null {
-  const candidates: PacingSummary[] = [];
-  if (typeof pool.weeklyPct === 'number' && typeof weeklyResetMs === 'number') {
-    const weekly = computeWindowPacing('weekly', pool.weeklyPct, weeklyResetMs, WEEKLY_WINDOW_MS, nowMs);
-    if (weekly) candidates.push(weekly);
-  }
-  if (typeof pool.fiveHourPct === 'number' && typeof fiveHourResetMs === 'number') {
-    const fiveH = computeWindowPacing('5h', pool.fiveHourPct, fiveHourResetMs, FIVE_HOUR_WINDOW_MS, nowMs);
-    if (fiveH) candidates.push(fiveH);
-  }
+  const { fiveHour, weekly } = computeDualWindowPacing(pool, fiveHourResetMs, weeklyResetMs, nowMs);
+  const candidates = [weekly, fiveHour].filter((c): c is PacingSummary => c !== null);
   if (candidates.length === 0) {
     return null;
   }

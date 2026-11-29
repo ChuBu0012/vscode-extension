@@ -1,11 +1,13 @@
 import * as vscode from 'vscode';
 import { readMonitorConfig } from './config';
 import { LOCAL_PROVIDER_IDS, createProviderOnboardingFlows } from './flows/providerOnboarding';
+import { shouldRecordHistoryPoint } from './historyInsights';
 import {
   ACTIVE_COOLDOWN_POLLS,
   PollStatusInfo,
   computeQuotaSignature,
   computeSmartPollDelay,
+  detectUrgentQuotaOrPace,
   findEarliestResetMs,
   hasQuotaOrBalanceDrop,
 } from './pollingPolicy';
@@ -17,7 +19,7 @@ import { fetchCustomProviderSnapshot } from './providers/customProviderRunner';
 import { DeepSeekProvider } from './providers/deepSeekProvider';
 import { OpenRouterProvider } from './providers/openRouterProvider';
 import { VsCodeSecretStore } from './secrets';
-import { HistoryStore } from './storage/historyStore';
+import { DEFAULT_MAX_HISTORY_LINES, HistoryStore } from './storage/historyStore';
 import { ProviderSnapshot, QuotaProvider } from './types';
 import { DashboardPanel } from './ui/dashboardPanel';
 import { StatusBarController } from './ui/statusBar';
@@ -163,6 +165,13 @@ export function activate(context: vscode.ExtensionContext): void {
         lastQuotaSignature = sig;
 
         const earliestResetMs = findEarliestResetMs(latestSnapshots, nowMs);
+        const urgencyReason = smartEnabled
+          ? detectUrgentQuotaOrPace(latestSnapshots, {
+              lowThresholdPct: config.lowThresholdPct,
+              lowBalanceUsd: config.lowBalanceUsd,
+              nowMs,
+            })
+          : null;
         const computed = computeSmartPollDelay({
           baseIntervalSeconds: config.pollingIntervalSeconds,
           smartEnabled,
@@ -170,21 +179,26 @@ export function activate(context: vscode.ExtensionContext): void {
           unchangedStreak,
           nowMs,
           earliestResetMs,
+          urgencyReason,
         });
         const nextDelayMs = computed.delayMs;
         latestPollStatus = computed.status;
         if (nextDelayMs !== currentPollDelayMs) {
           output.appendLine(
-            `[POLL] Mode=${latestPollStatus.mode}; next refresh in ${Math.round(nextDelayMs / 1000)}s.`
+            `[POLL] Mode=${latestPollStatus.mode}${latestPollStatus.urgencyReason ? ` (${latestPollStatus.urgencyReason})` : ''}; next refresh in ${Math.round(nextDelayMs / 1000)}s.`
           );
         }
         currentPollDelayMs = nextDelayMs;
 
         statusBar.update(latestSnapshots, config);
-        if (shouldRecord) {
+        let history = await historyStore.readRecent(DEFAULT_MAX_HISTORY_LINES);
+        if (
+          shouldRecord &&
+          shouldRecordHistoryPoint(history[history.length - 1], latestSnapshots, { nowMs, isManual })
+        ) {
           await historyStore.appendSnapshot(latestSnapshots);
+          history = await historyStore.readRecent(DEFAULT_MAX_HISTORY_LINES);
         }
-        const history = await historyStore.readRecent(100);
         dashboard.update(latestSnapshots, history, config, latestPollStatus);
       } catch (err) {
         output.appendLine(`[ERROR] Refresh failed: ${String(err)}`);
@@ -219,19 +233,28 @@ export function activate(context: vscode.ExtensionContext): void {
         if (key === 'pollingIntervalSeconds' || key === 'smartPolling') {
           unchangedStreak = 0;
           activeBurstRemaining = 0;
+          const nowMs = Date.now();
+          const smartEnabled = config.smartPolling !== false;
           const recomputed = computeSmartPollDelay({
             baseIntervalSeconds: config.pollingIntervalSeconds,
-            smartEnabled: config.smartPolling !== false,
+            smartEnabled,
             activeBurstRemaining: 0,
             unchangedStreak: 0,
-            nowMs: Date.now(),
-            earliestResetMs: findEarliestResetMs(latestSnapshots, Date.now()),
+            nowMs,
+            earliestResetMs: findEarliestResetMs(latestSnapshots, nowMs),
+            urgencyReason: smartEnabled
+              ? detectUrgentQuotaOrPace(latestSnapshots, {
+                  lowThresholdPct: config.lowThresholdPct,
+                  lowBalanceUsd: config.lowBalanceUsd,
+                  nowMs,
+                })
+              : null,
           });
           currentPollDelayMs = recomputed.delayMs;
           latestPollStatus = recomputed.status;
           scheduleNextPoll();
         }
-        const history = await historyStore.readRecent(100);
+        const history = await historyStore.readRecent(DEFAULT_MAX_HISTORY_LINES);
         dashboard.update(latestSnapshots, history, config, latestPollStatus);
       },
       onConnectProvider: async (providerId) => flows.connectProviderFlow(providerId),
@@ -263,8 +286,8 @@ export function activate(context: vscode.ExtensionContext): void {
         await refreshAll(true, true);
       }
       const config = readMonitorConfig();
-      const history = await historyStore.readRecent(100);
-      dashboard.show(latestSnapshots, history, config);
+      const history = await historyStore.readRecent(DEFAULT_MAX_HISTORY_LINES);
+      dashboard.show(latestSnapshots, history, config, latestPollStatus);
     })
   );
 
@@ -344,7 +367,7 @@ export function activate(context: vscode.ExtensionContext): void {
             currentPollDelayMs = config.pollingIntervalSeconds * 1000;
             void refreshAll(false, true);
           } else {
-            void historyStore.readRecent(100).then((history) => {
+            void historyStore.readRecent(DEFAULT_MAX_HISTORY_LINES).then((history) => {
               dashboard.update(latestSnapshots, history, config, latestPollStatus);
             });
           }

@@ -115,12 +115,23 @@ body {
   justify-content: space-between;
   align-items: center;
   gap: 0.75rem;
-  flex-wrap: wrap;
 }
-.board-title-group { display: flex; align-items: baseline; gap: 0.7rem; flex-wrap: wrap; }
-.page-title { font-size: 1.25rem; font-weight: 700; letter-spacing: -0.02em; }
+.board-title-group {
+  display: flex;
+  align-items: baseline;
+  gap: 0.7rem;
+  min-width: 0;
+  flex: 1 1 auto;
+}
+.page-title { font-size: 1.25rem; font-weight: 700; letter-spacing: -0.02em; flex-shrink: 0; }
 .meta-time { font-size: 0.72rem; color: var(--text-secondary); font-family: var(--font-mono); }
-.board-controls { display: flex; align-items: center; gap: 0.45rem; flex-wrap: wrap; }
+.board-title-group .meta-time {
+  min-width: 0;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+.board-controls { display: flex; align-items: center; gap: 0.45rem; flex-shrink: 0; white-space: nowrap; }
 
 .select-control {
   padding: 0.27rem 0.5rem;
@@ -435,6 +446,40 @@ body {
 }
 .btn-ghost:hover { border-color: var(--accent); color: var(--text-primary); }
 .btn-ghost:disabled { opacity: 0.45; cursor: not-allowed; }
+.btn-icon-only {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  padding: 0.22rem 0.36rem;
+  min-width: 26px;
+  min-height: 24px;
+}
+.chevron-icon {
+  width: 13px;
+  height: 13px;
+  transition: transform 0.16s ease;
+}
+.btn-icon-only.collapsed-state .chevron-icon {
+  transform: rotate(180deg);
+}
+.insights-strip {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 0.4rem 1rem;
+  padding: 0.45rem 0.65rem;
+  margin-bottom: 0.6rem;
+  border: 1px solid var(--border);
+  border-radius: 6px;
+  background: var(--bg-subtle);
+  font-size: 0.71rem;
+}
+.insight-item {
+  display: inline-flex;
+  align-items: baseline;
+  gap: 0.35rem;
+}
+.insight-label { color: var(--text-secondary); }
+.insight-val { font-family: var(--font-mono); font-variant-numeric: tabular-nums; color: var(--text-primary); font-weight: 600; }
 .section-header {
   display: flex;
   justify-content: space-between;
@@ -515,7 +560,9 @@ body {
 @media (max-width: 600px) {
   .pool-list { padding-left: 0; }
   .provider-row { flex-wrap: wrap; align-items: flex-start; }
-  .board-controls { width: 100%; justify-content: space-between; }
+  .board-header { flex-wrap: wrap; }
+  .board-title-group { flex-wrap: wrap; }
+  .board-controls { width: 100%; justify-content: space-between; flex-wrap: wrap; }
   .section-header { flex-direction: column; align-items: stretch; }
   .bars-row { gap: 0.35rem; }
 }

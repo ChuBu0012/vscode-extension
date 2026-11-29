@@ -1,5 +1,16 @@
 # Changelog
 
+## 0.3.4
+- **Smart Reload Upgrade**:
+  - Escalate polling cadence automatically (`min(base, 60s)`) when remaining quota drops below threshold (`low`), burn pace is `fast`, or reset is imminent (`<= 2m`, waking up within `30s` / exact reset `+2s`).
+  - Display a live zero-IPC next-reload countdown (`· Next Xs`) in the Dashboard header.
+- **Usage History Insights & Full 7D/30D Retention**:
+  - Deduplicate unchanged background history writes (keeping a `30m` heartbeat) and read up to `2000` snapshots so `7D` and `30D` history ranges retain multi-day trends.
+  - Add a compact **Insights Strip** (`Avg`, `Low`/`Peak`, `Burn %/h`, `Delta`) inside `Usage History`, bar-to-bar delta in chart hover popovers, and dual `5h` + `Weekly` pacing lines in pool tooltips.
+- **UI Polish**:
+  - Open `Usage History` by default on initial Dashboard load (while preserving manual collapse/expand state).
+  - Replace the `Open Graph` / `Hide Graph` text button with a minimalist rotating Chevron SVG icon button.
+
 ## 0.3.3
 - Improve Visual Studio Marketplace, Open VSX, and AI search discoverability (SEO & AEO):
   - Expand `package.json` metadata (`displayName`, `description`, and 30 targeted keywords covering AI monitor, Antigravity monitor, Claude Code limits, Codex limits, OpenRouter, DeepSeek, and Cline).
