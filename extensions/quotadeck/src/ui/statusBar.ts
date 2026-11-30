@@ -1,56 +1,24 @@
 import * as vscode from 'vscode';
+import {
+  buildStatusBarTagMap,
+  normalizeStatusBarEnabledKeys,
+  resolveStatusBarKey,
+} from '../statusBarTags';
 import { formatResetCountdown } from '../timeFormat';
 import {
   ModelPoolSnapshot,
   MonitorConfig,
   ProviderSnapshot,
   QuotaDisplayMode,
-  StatusBarProviderKey,
   formatCurrency,
 } from '../types';
+
+export { resolveStatusBarKey };
 
 function renderBlockBar(pct: number, width = 12): string {
   const clamped = Math.max(0, Math.min(100, pct));
   const filled = Math.round((clamped / 100) * width);
   return '█'.repeat(filled) + '░'.repeat(width - filled);
-}
-
-const DEFAULT_SB_KEYS: StatusBarProviderKey[] = ['agy-gemini', 'claude', 'codex'];
-
-export function resolveStatusBarKey(providerId: string, poolId: string): string | null {
-  if (providerId === 'agy') {
-    if (poolId === 'agy-gemini') return 'agy-gemini';
-    if (poolId === 'agy-claude') return 'agy-claude';
-    return null;
-  }
-  if (providerId === 'claude' && poolId === 'claude-main') return 'claude';
-  if (providerId === 'codex' && poolId === 'codex-main') return 'codex';
-  if (providerId === 'copilot' && poolId === 'copilot-main') return 'copilot';
-  if (providerId === 'gemini-cli' && poolId === 'gemini-cli-main') return 'gemini-cli';
-  if (providerId === 'openrouter' && poolId === 'openrouter-main') return 'openrouter';
-  if (providerId === 'deepseek' && poolId === 'deepseek-main') return 'deepseek';
-  if (providerId === 'cline' && poolId === 'cline-main') return 'cline';
-  if (providerId === 'moonshot' && poolId === 'moonshot-main') return 'moonshot';
-  if (providerId === 'siliconflow' && poolId === 'siliconflow-main') return 'siliconflow';
-  if (providerId === 'groq' && poolId === 'groq-requests') return 'groq';
-  if (providerId.startsWith('custom:')) return providerId;
-  return null;
-}
-
-function getStatusBarTag(sbKey: string, shortCode: string): string {
-  if (sbKey === 'agy-gemini') return 'AGY: G';
-  if (sbKey === 'agy-claude') return 'AGY-C';
-  if (sbKey === 'claude') return 'CL';
-  if (sbKey === 'codex') return 'CX';
-  if (sbKey === 'copilot') return 'CP';
-  if (sbKey === 'gemini-cli') return 'GM';
-  if (sbKey === 'openrouter') return 'OR';
-  if (sbKey === 'deepseek') return 'DS';
-  if (sbKey === 'cline') return 'CN';
-  if (sbKey === 'moonshot') return 'KM';
-  if (sbKey === 'siliconflow') return 'SF';
-  if (sbKey === 'groq') return 'GQ';
-  return shortCode.toUpperCase();
 }
 
 export class StatusBarController implements vscode.Disposable {
@@ -74,7 +42,7 @@ export class StatusBarController implements vscode.Disposable {
     const mode: QuotaDisplayMode = config?.displayMode ?? 'remaining';
     const isUsed = mode === 'used';
     const unit = isUsed ? 'used' : 'left';
-    const enabledKeys = new Set<StatusBarProviderKey>(config?.statusBarProviders ?? DEFAULT_SB_KEYS);
+    const enabledKeys = normalizeStatusBarEnabledKeys(config?.statusBarProviders);
     const warnOnWeekly = config?.statusBarWarnOnWeekly !== false;
     const lowPct = typeof config?.lowThresholdPct === 'number' ? config.lowThresholdPct : 20;
     const lowBal = typeof config?.lowBalanceUsd === 'number' ? config.lowBalanceUsd : 1;
@@ -86,13 +54,24 @@ export class StatusBarController implements vscode.Disposable {
     let hasAnyPctPart = false;
     const liveSnapshots = snapshots.filter((s) => s.status === 'live' && s.pools.length > 0);
 
+    const tagCandidates: Array<{ sbKey: string; shortCode: string; enabled: boolean }> = [];
+    for (const snap of liveSnapshots) {
+      for (const pool of snap.pools) {
+        const sbKey = resolveStatusBarKey(snap.id, pool.id);
+        if (sbKey) {
+          tagCandidates.push({ sbKey, shortCode: snap.shortCode, enabled: enabledKeys.has(sbKey) });
+        }
+      }
+    }
+    const tagMap = buildStatusBarTagMap(tagCandidates, config?.statusBarLabels);
+
     for (const snap of liveSnapshots) {
       for (const pool of snap.pools) {
         const sbKey = resolveStatusBarKey(snap.id, pool.id);
         if (!sbKey || !enabledKeys.has(sbKey)) {
           continue;
         }
-        const tag = getStatusBarTag(sbKey, snap.shortCode);
+        const tag = tagMap.get(sbKey) ?? snap.shortCode.toUpperCase();
         if (typeof pool.remainingPct === 'number') {
           hasAnyPctPart = true;
           const weeklyLow = warnOnWeekly && typeof pool.weeklyPct === 'number' && pool.weeklyPct <= lowPct;

@@ -1,5 +1,12 @@
 # Changelog
 
+## 0.5.2
+- **Unified Status Bar Toggles & Smart ShortCodes**:
+  - Enabled the Dashboard `Bar` toggle switch across **every pool of every provider** (including `GitHub Copilot`, `Gemini CLI`, `Moonshot / Kimi`, `SiliconFlow`, `Groq Requests`, `Groq Tokens`, and custom endpoints) via a single shared `statusBarTags.ts` registry.
+  - Added automatic multi-pool & collision-safe shortCode logic (`GQ` when 1 Groq pool is shown vs `GQ-R` / `GQ-T` when both are shown; `CU`, `CU2` when custom shortCodes collide), backward compatibility for legacy `'groq'` keys, and optional `quotadeck.statusBarLabels` overrides.
+- **Dashboard Clean View**:
+  - Added a `Clean View` toggle in the Settings Gear (`⚙`) dropdown (persisted in `ViewState.cleanView`) that hides management buttons, filters, reset/pacing subtitles, and footer links to show only charts, progress bars, and percentages.
+
 ## 0.5.1
 - **Groq (`GQ`) Native Provider**:
   - Added native **Groq** support reading `x-ratelimit-limit-requests`, `x-ratelimit-remaining-requests`, `x-ratelimit-reset-requests`, `x-ratelimit-limit-tokens`, `x-ratelimit-remaining-tokens`, and `x-ratelimit-reset-tokens` from `POST /openai/v1/chat/completions` (`openai/gpt-oss-120b` default probe with automatic `/openai/v1/models` fallback on HTTP `404`).

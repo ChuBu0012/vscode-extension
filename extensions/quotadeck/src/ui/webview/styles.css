@@ -154,6 +154,21 @@ body {
 .pr-dropdown-item:hover:not(:disabled) { background: var(--bg-subtle); }
 .pr-dropdown-item:disabled { opacity: 0.6; cursor: wait; }
 .pr-dropdown-item.danger { color: var(--tone-low); }
+
+body.clean-view .pr-sub,
+body.clean-view .pr-menu-wrap,
+body.clean-view .pr-toggle-btn,
+body.clean-view .sb-switch-btn,
+body.clean-view .pool-meta,
+body.clean-view .collapsible-block .section-actions,
+body.clean-view .collapsible-block .section-header,
+body.clean-view .insights-strip,
+body.clean-view .board-footer {
+  display: none !important;
+}
+body.clean-view .pool-list.collapsed {
+  display: flex;
+}
 .btn-icon.spin { animation: spin 0.9s linear infinite; }
 @keyframes spin { from { transform: rotate(0deg); } to { transform: rotate(360deg); } }
 

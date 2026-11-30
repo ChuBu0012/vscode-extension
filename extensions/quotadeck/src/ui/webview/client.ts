@@ -1,4 +1,9 @@
 import { computeHistoryInsights } from '../../historyInsights';
+import {
+  buildStatusBarTagMap,
+  normalizeStatusBarEnabledKeys,
+  resolveStatusBarKey,
+} from '../../statusBarTags';
 
 interface VsCodeApi {
   postMessage: (msg: unknown) => void;
@@ -15,6 +20,7 @@ interface ViewState {
   historyWindow?: 'all' | '5h' | 'weekly';
   historyOpen?: boolean;
   collapsedProviders?: string[];
+  cleanView?: boolean;
 }
 
 interface PacingPayload {
@@ -96,6 +102,7 @@ interface DashboardStatePayload {
     pollingIntervalSeconds?: number;
     smartPolling?: boolean;
     statusBarProviders?: string[];
+    statusBarLabels?: Record<string, string>;
     statusBarWarnOnWeekly?: boolean;
     lowThresholdPct?: number;
     lowBalanceUsd?: number;
@@ -241,6 +248,28 @@ const settingsMenuBtn = document.getElementById('settingsMenuBtn') as HTMLButton
 const settingsDropdown = document.getElementById('settingsDropdown');
 const warnWeeklyToggle = document.getElementById('warnWeeklyToggle') as HTMLButtonElement | null;
 const warnWeeklyDesc = document.getElementById('warnWeeklyDesc');
+const cleanViewToggle = document.getElementById('cleanViewToggle') as HTMLButtonElement | null;
+let cleanView: boolean = savedState.cleanView === true;
+
+const syncCleanViewUi = (): void => {
+  if (typeof document.body?.classList?.toggle === 'function') {
+    document.body.classList.toggle('clean-view', cleanView);
+  }
+  document.getElementById('mainShell')?.classList.toggle('clean-view', cleanView);
+  if (cleanViewToggle) {
+    cleanViewToggle.classList.toggle('active', cleanView);
+    cleanViewToggle.setAttribute('aria-checked', cleanView ? 'true' : 'false');
+  }
+};
+syncCleanViewUi();
+
+if (cleanViewToggle) {
+  cleanViewToggle.addEventListener('click', () => {
+    cleanView = !cleanView;
+    saveViewState({ cleanView });
+    syncCleanViewUi();
+  });
+}
 
 const setSettingsOpen = (open: boolean): void => {
   if (!settingsDropdown || !settingsMenuBtn) return;
@@ -399,35 +428,8 @@ document.querySelector('.chart-area')?.addEventListener('mouseleave', () => {
   document.getElementById('chartPopover')?.classList.remove('visible');
 });
 
-const defaultSbKeys = ['agy-gemini', 'claude', 'codex'];
 const getActiveSbSet = (cfg?: DashboardStatePayload['config']): Set<string> =>
-  new Set((cfg && Array.isArray(cfg.statusBarProviders)) ? cfg.statusBarProviders : defaultSbKeys);
-
-const getStatusBarKey = (providerId: string, poolId: string): string | null => {
-  if (providerId === 'agy') {
-    if (poolId === 'agy-gemini') return 'agy-gemini';
-    if (poolId === 'agy-claude') return 'agy-claude';
-    return null;
-  }
-  if (providerId === 'claude' && poolId === 'claude-main') return 'claude';
-  if (providerId === 'codex' && poolId === 'codex-main') return 'codex';
-  if (providerId === 'openrouter' && poolId === 'openrouter-main') return 'openrouter';
-  if (providerId === 'deepseek' && poolId === 'deepseek-main') return 'deepseek';
-  if (providerId === 'cline' && poolId === 'cline-main') return 'cline';
-  if (providerId.startsWith('custom:')) return providerId;
-  return null;
-};
-
-const getStatusBarTag = (sbKey: string, shortCode?: string): string => {
-  if (sbKey === 'agy-gemini') return 'AGY: G';
-  if (sbKey === 'agy-claude') return 'AGY-C';
-  if (sbKey === 'claude') return 'CL';
-  if (sbKey === 'codex') return 'CX';
-  if (sbKey === 'openrouter') return 'OR';
-  if (sbKey === 'deepseek') return 'DS';
-  if (sbKey === 'cline') return 'CN';
-  return (shortCode || sbKey).toUpperCase();
-};
+  normalizeStatusBarEnabledKeys(cfg && Array.isArray(cfg.statusBarProviders) ? cfg.statusBarProviders : undefined);
 
 const formatMoney = (amount?: number, currency?: string): string => {
   const safe = Number.isFinite(Number(amount)) ? Number(amount) : 0;
@@ -790,10 +792,21 @@ function renderAll(): void {
     });
   }
 
+  const tagCandidates: Array<{ sbKey: string; shortCode: string; enabled: boolean }> = [];
+  for (const s of snapshots) {
+    for (const pl of s.pools) {
+      const k = resolveStatusBarKey(s.id, pl.id);
+      if (k) {
+        tagCandidates.push({ sbKey: k, shortCode: s.shortCode, enabled: activeSb.has(k) });
+      }
+    }
+  }
+  const sbTagMap = buildStatusBarTagMap(tagCandidates, config?.statusBarLabels);
+
   const renderSbSwitch = (sbKey: string | null, pool: PoolPayload, shortCode: string): string => {
     if (!sbKey) return '';
     const isOn = activeSb.has(sbKey);
-    const tag = getStatusBarTag(sbKey, shortCode);
+    const tag = sbTagMap.get(sbKey) || shortCode.toUpperCase();
     const valStr = typeof pool.remainingPct === 'number'
       ? (fmtVal(pool.remainingPct) + '%')
       : (typeof pool.balanceAmount === 'number' ? formatMoney(pool.balanceAmount, pool.balanceCurrency) : '');
@@ -839,7 +852,7 @@ function renderAll(): void {
     const valText = hasPct
       ? (barVal + (isUsedGlobal ? '% used' : '%'))
       : (hasBal ? formatMoney(pl.balanceAmount, pl.balanceCurrency) : '--');
-    const sbKey = getStatusBarKey(s.id, pl.id);
+    const sbKey = resolveStatusBarKey(s.id, pl.id);
     const sbSwitchHtml = renderSbSwitch(sbKey, pl, s.shortCode);
     const isWarn = hasPct ? (pl.remainingPct! <= lowPct) : (hasBal && pl.balanceAmount! <= lowBal);
     const poolTone = hasPct ? getQuotaTone(pl.remainingPct) : (isWarn ? 'tone-low' : '');

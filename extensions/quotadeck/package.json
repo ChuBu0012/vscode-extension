@@ -2,7 +2,7 @@
   "name": "quotadeck",
   "displayName": "QuotaDeck — AI Usage & Limit Monitor",
   "description": "AI monitor for Antigravity, Claude Code, Codex, GitHub Copilot, Gemini CLI, OpenRouter, DeepSeek, Cline, Moonshot Kimi, SiliconFlow, and LiteLLM. Track 5-hour & weekly rate limits, quota resets, and API credit balances in the VS Code status bar.",
-  "version": "0.5.1",
+  "version": "0.5.2",
   "publisher": "pornput-s",
   "author": {
     "name": "pornput.s"
@@ -126,7 +126,16 @@
             "type": "string"
           },
           "default": ["agy-gemini", "claude", "codex"],
-          "description": "Which provider quotas to show in the Status Bar (e.g. 'agy-gemini', 'agy-claude', 'claude', 'codex', 'copilot', 'gemini-cli', 'openrouter', 'deepseek', 'cline', 'moonshot', 'siliconflow', 'groq', or 'custom:<id>')."
+          "description": "Which provider quotas to show in the Status Bar (e.g. 'agy-gemini', 'agy-claude', 'claude', 'codex', 'copilot', 'gemini-cli', 'openrouter', 'deepseek', 'cline', 'moonshot', 'siliconflow', 'groq-requests', 'groq-tokens', or 'custom:<id>')."
+        },
+        "quotadeck.statusBarLabels": {
+          "type": "object",
+          "default": {},
+          "additionalProperties": {
+            "type": "string",
+            "maxLength": 12
+          },
+          "description": "Optional custom Status Bar shortCode overrides keyed by Status Bar ID (e.g. {\"groq-requests\": \"GRQ\", \"custom:litellm\": \"LT\"})."
         },
         "quotadeck.statusBarWarnOnWeekly": {
           "type": "boolean",

@@ -5,6 +5,21 @@ export const MAX_POLLING_SECONDS = 3600;
 export const DEFAULT_LOW_THRESHOLD_PCT = 20;
 export const DEFAULT_LOW_BALANCE_USD = 1;
 
+export function sanitizeStatusBarLabels(raw: unknown): Record<string, string> | undefined {
+  if (!raw || typeof raw !== 'object' || Array.isArray(raw)) {
+    return undefined;
+  }
+  const out: Record<string, string> = {};
+  for (const [k, v] of Object.entries(raw as Record<string, unknown>)) {
+    const cleanKey = k.trim();
+    const cleanVal = typeof v === 'string' ? v.trim().slice(0, 12) : '';
+    if (cleanKey && cleanVal) {
+      out[cleanKey] = cleanVal;
+    }
+  }
+  return Object.keys(out).length > 0 ? out : undefined;
+}
+
 export function sanitizeLowThresholdPct(value: unknown, fallback = DEFAULT_LOW_THRESHOLD_PCT): number {
   if (typeof value !== 'number' || !Number.isFinite(value)) {
     return fallback;

@@ -29,6 +29,10 @@ Build customized, high-utility VS Code extensions for personal use and developer
   2. **Wave 3 Official Providers & Presets**: `Moonshot / Kimi` (`KM`), `SiliconFlow` (`SF`), and `Mistral` / `Fireworks AI` / `Cerebras` header presets (pending Phase 0 API/header spikes).
 
 ## Next Steps
+- **Completed (`quotadeck` v0.5.2 — Unified Status Bar Toggles & Smart ShortCodes — 2026-12-01)**:
+  1. Created shared `statusBarTags.ts` (`resolveStatusBarKey`, `normalizeStatusBarEnabledKeys`, `buildStatusBarTagMap`) used by both `statusBar.ts` and Webview `client.ts`, enabling `Bar` toggles for all pools across all providers (`copilot`, `gemini-cli`, `moonshot`, `siliconflow`, `groq-requests`, `groq-tokens`).
+  2. Added automatic multi-pool (`GQ` vs `GQ-R`/`GQ-T`) and collision-safe (`CU`/`CU2`) shortCode resolution plus `quotadeck.statusBarLabels` overrides.
+  3. Added `Clean View` toggle in Settings Gear (`⚙`) dropdown (`ViewState.cleanView`) for a minimal charts + percentages-only Dashboard view.
 - **Completed (`quotadeck` v0.5.1 — Groq Provider, Collapsible AI Sections & Disconnect Menu — 2026-11-29)**:
   1. Added native `GroqProvider` (`GQ`) parsing `x-ratelimit-*` headers from `POST /openai/v1/chat/completions` (`openai/gpt-oss-120b` + `/models` 404 fallback), `parseDurationToIso()`, and `POST` `body` support in `customProviderRunner.ts`.
   2. Replaced inline `Disconnect` / `Remove` buttons with a compact `...` actions menu, fixed `GitHub Copilot` explicit disconnect persistence (`COPILOT_DISCONNECTED_KEY`), and added collapsible AI provider sections (`collapsedProviders` in `ViewState`).

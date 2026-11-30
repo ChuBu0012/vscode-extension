@@ -5,6 +5,7 @@ import {
   sanitizeLowBalanceUsd,
   sanitizeLowThresholdPct,
   sanitizePollingInterval,
+  sanitizeStatusBarLabels,
 } from './configValidation';
 import { MonitorConfig, QuotaDisplayMode, StatusBarProviderKey } from './types';
 
@@ -31,6 +32,7 @@ export function readMonitorConfig(): MonitorConfig {
     smartPolling,
     displayMode,
     statusBarProviders,
+    statusBarLabels: sanitizeStatusBarLabels(cfg.get<unknown>('statusBarLabels', {})),
     statusBarWarnOnWeekly,
     lowThresholdPct: sanitizeLowThresholdPct(cfg.get<unknown>('lowThresholdPct', 20), 20),
     lowBalanceUsd: sanitizeLowBalanceUsd(cfg.get<unknown>('lowBalanceUsd', 1), 1),

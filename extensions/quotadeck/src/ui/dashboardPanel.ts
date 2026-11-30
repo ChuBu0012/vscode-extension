@@ -339,6 +339,16 @@ export class DashboardPanel implements vscode.Disposable {
           </svg>
         </button>
         <div class="settings-dropdown" id="settingsDropdown" hidden>
+          <div class="settings-dropdown-title">Dashboard</div>
+          <button type="button" class="settings-item" id="cleanViewToggle" role="switch" aria-checked="false">
+            <span class="settings-item-text">
+              <span class="settings-item-label">Clean View</span>
+              <span class="settings-item-desc">Charts &amp; percentages only</span>
+            </span>
+            <span class="sb-switch-track" aria-hidden="true">
+              <span class="sb-switch-thumb"></span>
+            </span>
+          </button>
           <div class="settings-dropdown-title">Status Bar</div>
           <button type="button" class="settings-item active" id="warnWeeklyToggle" role="switch" aria-checked="true">
             <span class="settings-item-text">
