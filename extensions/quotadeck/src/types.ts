@@ -23,6 +23,7 @@ export interface ProviderSnapshot {
   pools: ModelPoolSnapshot[];
   note?: string;
   requiresConnect?: boolean;
+  retryAfterMs?: number;
 }
 
 export interface HistoryPoolEntry {
@@ -88,6 +89,7 @@ export interface MonitorConfig {
   statusBarProviders: StatusBarProviderKey[];
   statusBarLabels?: Record<string, string>;
   statusBarWarnOnWeekly?: boolean;
+  groqProbeModel?: string;
   lowThresholdPct?: number;
   lowBalanceUsd?: number;
   budgets?: BudgetConfig;

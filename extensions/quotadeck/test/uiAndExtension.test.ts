@@ -165,6 +165,7 @@ function createMockDom(html: string) {
     private _innerHTML = '';
     value = '';
     disabled = false;
+    style: Record<string, string> = {};
     classList = new MockClassList();
     listeners = new Map<string, Array<(ev?: unknown) => void>>();
     attrs = new Map<string, string>();

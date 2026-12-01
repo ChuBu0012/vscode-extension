@@ -83,7 +83,7 @@ export class GroqProvider implements QuotaProvider {
     this.deps = deps;
   }
 
-  async fetchSnapshot(_config: MonitorConfig): Promise<ProviderSnapshot> {
+  async fetchSnapshot(config: MonitorConfig): Promise<ProviderSnapshot> {
     const apiKey = (await this.deps.secretStore.get(providerSecretKey(this.id)))?.trim();
     if (!apiKey) {
       this.cachedSnapshot = null;
@@ -118,7 +118,8 @@ export class GroqProvider implements QuotaProvider {
           signal: controller.signal,
         });
 
-      let model = this.resolvedModel ?? DEFAULT_GROQ_PROBE_MODEL;
+      const configuredModel = config.groqProbeModel?.trim();
+      let model = configuredModel || this.resolvedModel || DEFAULT_GROQ_PROBE_MODEL;
       let res = await probeChat(model);
 
       if (res.status === 404) {

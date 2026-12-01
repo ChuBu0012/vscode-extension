@@ -27,6 +27,9 @@ export function readMonitorConfig(): MonitorConfig {
   const rawWarnWeekly = cfg.get<unknown>('statusBarWarnOnWeekly', true);
   const statusBarWarnOnWeekly = typeof rawWarnWeekly === 'boolean' ? rawWarnWeekly : true;
 
+  const rawGroqModel = cfg.get<unknown>('groqProbeModel', '');
+  const groqProbeModel = typeof rawGroqModel === 'string' && rawGroqModel.trim() ? rawGroqModel.trim() : undefined;
+
   return {
     pollingIntervalSeconds: sanitizePollingInterval(cfg.get<unknown>('pollingIntervalSeconds', 300), 300),
     smartPolling,
@@ -34,6 +37,7 @@ export function readMonitorConfig(): MonitorConfig {
     statusBarProviders,
     statusBarLabels: sanitizeStatusBarLabels(cfg.get<unknown>('statusBarLabels', {})),
     statusBarWarnOnWeekly,
+    groqProbeModel,
     lowThresholdPct: sanitizeLowThresholdPct(cfg.get<unknown>('lowThresholdPct', 20), 20),
     lowBalanceUsd: sanitizeLowBalanceUsd(cfg.get<unknown>('lowBalanceUsd', 1), 1),
     budgets: sanitizeBudgets(cfg.get<unknown>('budgets', {})),

@@ -2,6 +2,7 @@ import { describe, expect, it } from 'bun:test';
 import {
   ClaudeCodeProvider,
   parseClaudeUsageResponse,
+  parseRetryAfterMs,
   pickBestClaudeCredentials,
 } from '../src/providers/claudeProvider';
 import { MonitorConfig } from '../src/types';
@@ -157,5 +158,25 @@ describe('ClaudeCodeProvider & parseClaudeUsageResponse', () => {
     const second = await provider.fetchSnapshot(defaultConfig);
     expect(second.status).toBe('live');
     expect(second.pools[0].remainingPct).toBe(75);
+  });
+
+  it('parses Retry-After headers and sets retryAfterMs cooldown on HTTP 429', async () => {
+    expect(parseRetryAfterMs('120')).toBe(120_000);
+    expect(parseRetryAfterMs('5')).toBe(30_000);
+
+    const provider = new ClaudeCodeProvider({
+      loadCredentials: async () => ({ accessToken: 'tok', expiresAt: Date.now() + 60_000 }),
+      fetchUsageApi: async () => {
+        const err = new Error('HTTP 429');
+        (err as { status?: number; retryAfterMs?: number }).status = 429;
+        (err as { status?: number; retryAfterMs?: number }).retryAfterMs = 180_000;
+        throw err;
+      },
+    });
+
+    const snap = await provider.fetchSnapshot(defaultConfig);
+    expect(snap.status).toBe('unavailable');
+    expect(snap.retryAfterMs).toBe(180_000);
+    expect(snap.note).toContain('429');
   });
 });

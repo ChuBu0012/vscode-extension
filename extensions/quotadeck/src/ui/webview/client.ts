@@ -20,6 +20,7 @@ interface ViewState {
   historyWindow?: 'all' | '5h' | 'weekly';
   historyOpen?: boolean;
   collapsedProviders?: string[];
+  pinnedProviders?: string[];
   cleanView?: boolean;
 }
 
@@ -332,6 +333,9 @@ const historyOpenInitial = savedState.historyOpen !== false;
 const collapsedProviders = new Set<string>(
   Array.isArray(savedState.collapsedProviders) ? savedState.collapsedProviders : []
 );
+const pinnedProviders = new Set<string>(
+  Array.isArray(savedState.pinnedProviders) ? savedState.pinnedProviders : []
+);
 const historyBodyEl = document.getElementById('historyBody');
 if (historyBodyEl) {
   historyBodyEl.classList.toggle('collapsed', !historyOpenInitial);
@@ -393,6 +397,10 @@ const setRefreshVisual = (loading: boolean): void => {
 document.getElementById('refreshBtn')?.addEventListener('click', () => {
   setRefreshVisual(true);
   vscode.postMessage({ command: 'refresh' });
+});
+
+document.getElementById('openFullDashboardBtn')?.addEventListener('click', () => {
+  vscode.postMessage({ command: 'openDashboard' });
 });
 
 document.getElementById('addAgentBtn')?.addEventListener('click', () => {
@@ -939,9 +947,35 @@ function renderAll(): void {
   const isLocalProvider = (id: string): boolean =>
     id === 'agy' || id === 'claude' || id === 'codex' || id === 'gemini-cli';
 
-  const providerScoped = activeProviderFilter === 'all'
+  const providerScopedRaw = activeProviderFilter === 'all'
     ? visibleSnapshots
     : visibleSnapshots.filter((s) => s.id === activeProviderFilter);
+  const providerScoped = [...providerScopedRaw].sort((a, b) => {
+    const ap = pinnedProviders.has(a.id) ? 0 : 1;
+    const bp = pinnedProviders.has(b.id) ? 0 : 1;
+    return ap - bp;
+  });
+
+  const toggleAllBtn = document.getElementById('toggleAllProvidersBtn') as HTMLButtonElement | null;
+  const liveScopedIds = providerScoped.filter((s) => s.status === 'live' && s.pools.length > 0).map((s) => s.id);
+  if (toggleAllBtn) {
+    if (liveScopedIds.length <= 1) {
+      toggleAllBtn.style.display = 'none';
+    } else {
+      toggleAllBtn.style.display = '';
+      const allCollapsed = liveScopedIds.every((id) => collapsedProviders.has(id));
+      toggleAllBtn.textContent = allCollapsed ? 'Expand All' : 'Collapse All';
+      toggleAllBtn.onclick = () => {
+        if (allCollapsed) {
+          for (const id of liveScopedIds) collapsedProviders.delete(id);
+        } else {
+          for (const id of liveScopedIds) collapsedProviders.add(id);
+        }
+        saveViewState({ collapsedProviders: Array.from(collapsedProviders) });
+        renderAll();
+      };
+    }
+  }
 
   const breakdownEl = document.getElementById('quotaBreakdown');
   if (!breakdownEl) return;
@@ -992,33 +1026,33 @@ function renderAll(): void {
 
     const isBusyDisconnect = Boolean(pendingAction && pendingAction.type === 'disconnect' && pendingAction.providerId === p.id);
     const isBusyRemove = Boolean(pendingAction && pendingAction.type === 'remove' && pendingAction.providerId === p.id);
-    let actionMenuHtml = '';
-    if (isKeyProvider(p.id) || isCustomProvider(p.id)) {
-      const menuItems: string[] = [];
-      if (isKeyProvider(p.id)) {
-        menuItems.push(
-          '<button type="button" class="pr-dropdown-item" data-connect-provider="' + esc(p.id) + '">Update Key</button>'
-        );
-        menuItems.push(
-          '<button type="button" class="pr-dropdown-item danger" data-disconnect-provider="' + esc(p.id) + '" title="Remove API key from SecretStorage"' + (isBusyDisconnect ? ' disabled' : '') + '>' + (isBusyDisconnect ? 'Disconnecting...' : 'Disconnect') + '</button>'
-        );
-      } else {
-        menuItems.push(
-          '<button type="button" class="pr-dropdown-item danger" data-remove-custom="' + esc(p.id) + '" title="Remove custom provider"' + (isBusyRemove ? ' disabled' : '') + '>' + (isBusyRemove ? 'Removing...' : 'Remove') + '</button>'
-        );
-      }
-      actionMenuHtml =
-        '<div class="pr-menu-wrap">' +
-          '<button type="button" class="btn-ghost btn-icon-only pr-more-btn" data-pr-menu-btn="' + esc(p.id) + '" aria-expanded="false" aria-haspopup="true" aria-label="More actions for ' + esc(p.name) + '" title="Provider actions">' +
-            '<svg class="btn-icon" viewBox="0 0 16 16" fill="currentColor" aria-hidden="true">' +
-              '<circle cx="3" cy="8" r="1.3"/><circle cx="8" cy="8" r="1.3"/><circle cx="13" cy="8" r="1.3"/>' +
-            '</svg>' +
-          '</button>' +
-          '<div class="pr-dropdown" data-pr-dropdown="' + esc(p.id) + '" hidden>' +
-            menuItems.join('') +
-          '</div>' +
-        '</div>';
+    const isPinned = pinnedProviders.has(p.id);
+    const menuItems: string[] = [
+      '<button type="button" class="pr-dropdown-item" data-pr-pin="' + esc(p.id) + '">' + (isPinned ? 'Unpin' : 'Pin to Top') + '</button>',
+    ];
+    if (isKeyProvider(p.id)) {
+      menuItems.push(
+        '<button type="button" class="pr-dropdown-item" data-connect-provider="' + esc(p.id) + '">Update Key</button>'
+      );
+      menuItems.push(
+        '<button type="button" class="pr-dropdown-item danger" data-disconnect-provider="' + esc(p.id) + '" title="Remove API key from SecretStorage"' + (isBusyDisconnect ? ' disabled' : '') + '>' + (isBusyDisconnect ? 'Disconnecting...' : 'Disconnect') + '</button>'
+      );
+    } else if (isCustomProvider(p.id)) {
+      menuItems.push(
+        '<button type="button" class="pr-dropdown-item danger" data-remove-custom="' + esc(p.id) + '" title="Remove custom provider"' + (isBusyRemove ? ' disabled' : '') + '>' + (isBusyRemove ? 'Removing...' : 'Remove') + '</button>'
+      );
     }
+    const actionMenuHtml =
+      '<div class="pr-menu-wrap">' +
+        '<button type="button" class="btn-ghost btn-icon-only pr-more-btn" data-pr-menu-btn="' + esc(p.id) + '" aria-expanded="false" aria-haspopup="true" aria-label="More actions for ' + esc(p.name) + '" title="Provider actions">' +
+          '<svg class="btn-icon" viewBox="0 0 16 16" fill="currentColor" aria-hidden="true">' +
+            '<circle cx="3" cy="8" r="1.3"/><circle cx="8" cy="8" r="1.3"/><circle cx="13" cy="8" r="1.3"/>' +
+          '</svg>' +
+        '</button>' +
+        '<div class="pr-dropdown" data-pr-dropdown="' + esc(p.id) + '" hidden>' +
+          menuItems.join('') +
+        '</div>' +
+      '</div>';
     const isCollapsed = collapsedProviders.has(p.id);
     const toggleBtnHtml =
       '<button type="button" class="btn-ghost btn-icon-only pr-toggle-btn' + (isCollapsed ? ' collapsed-state' : '') + '" data-pr-toggle="' + esc(p.id) + '" aria-expanded="' + (!isCollapsed ? 'true' : 'false') + '" aria-label="Toggle ' + esc(p.name) + '" title="' + (isCollapsed ? 'Expand' : 'Collapse') + '">' +
@@ -1027,13 +1061,14 @@ function renderAll(): void {
         '</svg>' +
       '</button>';
     const poolsHtml = matchedPools.map((pl) => renderPoolItem(p, pl, false)).join('');
+    const pinBadgeHtml = isPinned ? '<span class="pin-badge">Pinned</span>' : '';
 
     blocks.push(
       '<div class="provider-block">' +
         '<div class="provider-row pr-collapsible">' +
           '<div class="pr-left" data-pr-toggle="' + esc(p.id) + '">' +
             '<div class="pr-icon">' + esc(p.shortCode) + '</div>' +
-            '<div><div class="pr-name">' + esc(p.name) + '</div><div class="pr-sub">' + esc(p.sourceKind) + '</div></div>' +
+            '<div><div class="pr-name">' + esc(p.name) + pinBadgeHtml + '</div><div class="pr-sub">' + esc(p.sourceKind) + '</div></div>' +
           '</div>' +
           '<div class="pool-head-right">' +
             '<span class="pr-pct' + headWarn + '">' + esc(headVal) + '</span>' +
@@ -1095,6 +1130,22 @@ function renderAll(): void {
         b.setAttribute('aria-expanded', 'false');
       });
     };
+
+    breakdownEl.querySelectorAll('[data-pr-pin]').forEach((btn) => {
+      btn.addEventListener('click', (ev) => {
+        if (ev && typeof ev.stopPropagation === 'function') ev.stopPropagation();
+        const pid = btn.getAttribute('data-pr-pin');
+        if (!pid) return;
+        closeAllPrMenus();
+        if (pinnedProviders.has(pid)) {
+          pinnedProviders.delete(pid);
+        } else {
+          pinnedProviders.add(pid);
+        }
+        saveViewState({ pinnedProviders: Array.from(pinnedProviders) });
+        renderAll();
+      });
+    });
 
     breakdownEl.querySelectorAll('[data-pr-toggle]').forEach((el) => {
       el.addEventListener('click', (ev) => {

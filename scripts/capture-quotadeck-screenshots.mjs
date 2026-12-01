@@ -161,6 +161,31 @@ const mockStatePayload = {
       ],
     },
     {
+      id: 'groq',
+      shortCode: 'GQ',
+      name: 'Groq',
+      status: 'live',
+      sourceKind: 'Exact',
+      pools: [
+        {
+          id: 'groq-requests',
+          name: 'Requests (999/1000)',
+          remainingPct: 100,
+          fiveHourPct: 100,
+          fiveHourReset: isoOffset(2),
+          fiveHourResetLabel: '2m',
+        },
+        {
+          id: 'groq-tokens',
+          name: 'Tokens (7927/8000)',
+          remainingPct: 99,
+          fiveHourPct: 99,
+          fiveHourReset: isoOffset(1),
+          fiveHourResetLabel: '1m',
+        },
+      ],
+    },
+    {
       id: 'openrouter',
       shortCode: 'OR',
       name: 'OpenRouter',
@@ -252,7 +277,8 @@ const lightVars = `
   }
 `;
 
-function renderDashboardHtml(themeVars) {
+function renderDashboardHtml(themeVars, extraBodyClass = '') {
+  const isClean = extraBodyClass.includes('clean-view');
   return `<!DOCTYPE html>
 <html lang="en">
 <head>
@@ -269,14 +295,52 @@ function renderDashboardHtml(themeVars) {
         }, 20);
       }
     },
-    getState: () => ({ historyOpen: true }),
+    getState: () => ({ historyOpen: true, cleanView: ${isClean}, pinnedProviders: ['agy'] }),
     setState: () => {}
   });
 </script>
 </head>
-<body>
+<body class="${extraBodyClass}">
 ${dashboardBody}
 <script>${jsText}</script>
+</body>
+</html>`;
+}
+
+function renderSidebarHtml(themeVars) {
+  return `<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="UTF-8">
+<style>${themeVars}\n${cssText}</style>
+<script>
+  window.acquireVsCodeApi = () => ({
+    postMessage: (msg) => {
+      if (msg && msg.command === 'ready') {
+        setTimeout(() => {
+          window.dispatchEvent(new MessageEvent('message', {
+            data: { command: 'state', payload: ${JSON.stringify(mockStatePayload)} }
+          }));
+        }, 20);
+      }
+    },
+    getState: () => ({ pinnedProviders: ['agy'] }),
+    setState: () => {}
+  });
+</script>
+</head>
+<body class="sidebar-mode" style="background: #161b22; width: 340px;">
+  <div class="sidebar-bar">
+    <span class="meta-time" id="updatedAt">Loading...</span>
+    <div class="sidebar-actions">
+      <button type="button" class="btn-ghost" id="addAgentBtn"><span id="addAgentBtnLabel">+ Add</span></button>
+      <button type="button" class="btn-ghost" id="openFullDashboardBtn">Full View</button>
+    </div>
+  </div>
+  <main class="main-shell sidebar-shell" id="mainShell">
+    <div class="provider-stack" id="quotaBreakdown"></div>
+  </main>
+  <script>${jsText}</script>
 </body>
 </html>`;
 }
@@ -419,6 +483,8 @@ const tmpDir = fs.mkdtempSync(path.join(os.tmpdir(), 'qd-shots-'));
 const shots = [
   { name: 'dashboard-dark.png', html: renderDashboardHtml(darkVars), size: '960,860' },
   { name: 'dashboard-light.png', html: renderDashboardHtml(lightVars), size: '960,860' },
+  { name: 'sidebar-view.png', html: renderSidebarHtml(darkVars), size: '340,740' },
+  { name: 'clean-view.png', html: renderDashboardHtml(darkVars, 'clean-view'), size: '960,800' },
   { name: 'statusbar-tooltip.png', html: statusBarHtml, size: '640,320' },
   { name: 'add-agent-presets.png', html: addAgentHtml, size: '760,360' },
 ];

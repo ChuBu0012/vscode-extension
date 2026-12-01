@@ -1,5 +1,17 @@
 # Changelog
 
+## 0.6.0
+- **Activity Bar Compact Sidebar View**:
+  - Added a dedicated **QuotaDeck** Activity Bar container (`viewsContainers.activitybar`) and compact **AI Quotas** Sidebar view (`quotadeck.sidebarView`) that stays docked beside your code (and can be dragged to the Secondary Side Bar) without taking up an editor tab.
+  - Added view title actions (`Refresh`, `Open Dashboard`) and an inline `Full View` shortcut to jump to the full Dashboard & Usage History.
+- **Claude HTTP 429 Cooldown & Groq Probe Controls**:
+  - `ClaudeCodeProvider` now parses `Retry-After` headers (defaulting to `5m`) on HTTP `429` and pauses background auto-polling during cooldown (returning cached data when available, while manual `Refresh` / `Re-check` still retries immediately).
+  - Added `quotadeck.groqProbeModel` setting (default: `openai/gpt-oss-120b`, preserving `/models` 404 fallback) and enforced a `>= 5m` minimum smart auto-poll cadence for Groq to conserve requests.
+
+- **Dashboard Organization & Store Visuals**:
+  - Added **Pin to Top / Unpin** in the `...` actions menu of every provider card (`ViewState.pinnedProviders`) and a **Collapse All / Expand All** button in the filter strip.
+  - Refreshed Store Screenshots (`docs/screenshots/quotadeck/`) to showcase Activity Bar Sidebar View, Clean View, and Groq rate-limit pools.
+
 ## 0.5.2
 - **Unified Status Bar Toggles & Smart ShortCodes**:
   - Enabled the Dashboard `Bar` toggle switch across **every pool of every provider** (including `GitHub Copilot`, `Gemini CLI`, `Moonshot / Kimi`, `SiliconFlow`, `Groq Requests`, `Groq Tokens`, and custom endpoints) via a single shared `statusBarTags.ts` registry.

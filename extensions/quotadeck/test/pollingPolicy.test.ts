@@ -214,4 +214,42 @@ describe('pollingPolicy', () => {
     expect(s2.unchangedStreak).toBe(1);
     expect(s2.nextDueMs).toBe(now + 300_000 + 600_000);
   });
+
+  it('honors retryAfterMs 429 cooldown and enforces >= 5m minimum smart cadence for Groq', () => {
+    const now = Date.parse('2026-12-01T00:00:00Z');
+    const rateLimitedSnap = {
+      id: 'claude',
+      shortCode: 'CL',
+      name: 'Claude Code',
+      status: 'unavailable' as const,
+      sourceKind: 'Unavailable' as const,
+      pools: [],
+      retryAfterMs: 180_000,
+    };
+    const rlSched = evaluateProviderNextSchedule({
+      nextSnapshot: rateLimitedSnap,
+      baseIntervalSeconds: 60,
+      smartEnabled: true,
+      nowMs: now,
+    });
+    expect(rlSched.depletedUntilMs).toBe(now + 180_000);
+    expect(shouldFetchProviderOnAutoPoll(rlSched, now + 60_000)).toBe(false);
+    expect(shouldFetchProviderOnAutoPoll(rlSched, now + 180_000)).toBe(true);
+
+    const groqSnap = {
+      id: 'groq',
+      shortCode: 'GQ',
+      name: 'Groq',
+      status: 'live' as const,
+      sourceKind: 'Exact' as const,
+      pools: [{ id: 'groq-requests', name: 'Requests', remainingPct: 99 }],
+    };
+    const groqSched = evaluateProviderNextSchedule({
+      nextSnapshot: groqSnap,
+      baseIntervalSeconds: 60,
+      smartEnabled: true,
+      nowMs: now,
+    });
+    expect(groqSched.nextDueMs).toBe(now + 300_000);
+  });
 });

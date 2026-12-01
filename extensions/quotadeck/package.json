@@ -2,7 +2,7 @@
   "name": "quotadeck",
   "displayName": "QuotaDeck — AI Usage & Limit Monitor",
   "description": "AI monitor for Antigravity, Claude Code, Codex, GitHub Copilot, Gemini CLI, OpenRouter, DeepSeek, Cline, Moonshot Kimi, SiliconFlow, and LiteLLM. Track 5-hour & weekly rate limits, quota resets, and API credit balances in the VS Code status bar.",
-  "version": "0.5.2",
+  "version": "0.6.0",
   "publisher": "pornput-s",
   "author": {
     "name": "pornput.s"
@@ -67,16 +67,50 @@
     "onStartupFinished"
   ],
   "contributes": {
+    "viewsContainers": {
+      "activitybar": [
+        {
+          "id": "quotadeck",
+          "title": "QuotaDeck",
+          "icon": "resources/activitybar-icon.svg"
+        }
+      ]
+    },
+    "views": {
+      "quotadeck": [
+        {
+          "type": "webview",
+          "id": "quotadeck.sidebarView",
+          "name": "AI Quotas"
+        }
+      ]
+    },
+    "menus": {
+      "view/title": [
+        {
+          "command": "quotadeck.refresh",
+          "when": "view == quotadeck.sidebarView",
+          "group": "navigation@1"
+        },
+        {
+          "command": "quotadeck.openDashboard",
+          "when": "view == quotadeck.sidebarView",
+          "group": "navigation@2"
+        }
+      ]
+    },
     "commands": [
       {
         "command": "quotadeck.openDashboard",
         "title": "Open Dashboard",
-        "category": "QuotaDeck"
+        "category": "QuotaDeck",
+        "icon": "$(graph)"
       },
       {
         "command": "quotadeck.refresh",
         "title": "Refresh Usage",
-        "category": "QuotaDeck"
+        "category": "QuotaDeck",
+        "icon": "$(refresh)"
       },
       {
         "command": "quotadeck.clearHistory",
@@ -141,6 +175,11 @@
           "type": "boolean",
           "default": true,
           "description": "Show a Weekly warning indicator (· W%) and warning highlight in the Status Bar when Weekly quota drops at or below lowThresholdPct, even if 5-hour quota is still high."
+        },
+        "quotadeck.groqProbeModel": {
+          "type": "string",
+          "default": "openai/gpt-oss-120b",
+          "description": "Model ID used for lightweight 1-token Groq rate-limit header probes (auto-discovers from /models if HTTP 404)."
         },
         "quotadeck.lowThresholdPct": {
           "type": "number",

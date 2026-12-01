@@ -32,6 +32,7 @@ import { VsCodeSecretStore } from './secrets';
 import { DEFAULT_MAX_HISTORY_LINES, HistoryStore } from './storage/historyStore';
 import { ProviderSnapshot, QuotaProvider } from './types';
 import { DashboardPanel } from './ui/dashboardPanel';
+import { SidebarViewProvider } from './ui/sidebarView';
 import { StatusBarController } from './ui/statusBar';
 
 export function activate(context: vscode.ExtensionContext): void {
@@ -115,6 +116,16 @@ export function activate(context: vscode.ExtensionContext): void {
   };
 
   let dashboard: DashboardPanel;
+  let sidebarView: SidebarViewProvider;
+  const updateAllViews = (
+    snapshots: ProviderSnapshot[],
+    history: Awaited<ReturnType<HistoryStore['readRecent']>>,
+    config: ReturnType<typeof readMonitorConfig>,
+    pollStatus?: PollStatusInfo
+  ): void => {
+    dashboard.update(snapshots, history, config, pollStatus);
+    sidebarView?.update(snapshots, history, config, pollStatus);
+  };
 
   const refreshAll = async (recordHistory: boolean, isManual = false): Promise<void> => {
     if (recordHistory) {
@@ -264,7 +275,7 @@ export function activate(context: vscode.ExtensionContext): void {
           await historyStore.appendSnapshot(latestSnapshots);
           history = await historyStore.readRecent(DEFAULT_MAX_HISTORY_LINES);
         }
-        dashboard.update(latestSnapshots, history, config, latestPollStatus);
+        updateAllViews(latestSnapshots, history, config, latestPollStatus);
       } catch (err) {
         output.appendLine(`[ERROR] Refresh failed: ${String(err)}`);
       } finally {
@@ -279,63 +290,80 @@ export function activate(context: vscode.ExtensionContext): void {
 
   let flows: ReturnType<typeof createProviderOnboardingFlows>;
 
-  dashboard = new DashboardPanel(
+  const sharedCallbacks: import('./ui/dashboardPanel').DashboardCallbacks = {
+    onRefresh: async () => {
+      await refreshAll(true, true);
+    },
+    onClearHistory: async () => {
+      await historyStore.clear();
+      const config = readMonitorConfig();
+      updateAllViews(latestSnapshots, [], config);
+    },
+    onUpdateConfig: async (key, value) => {
+      await vscode.workspace
+        .getConfiguration('quotadeck')
+        .update(key, value, vscode.ConfigurationTarget.Global);
+      const config = readMonitorConfig();
+      statusBar.update(latestSnapshots, config);
+      if (key === 'pollingIntervalSeconds' || key === 'smartPolling') {
+        unchangedStreak = 0;
+        activeBurstRemaining = 0;
+        const nowMs = Date.now();
+        const smartEnabled = config.smartPolling !== false;
+        const recomputed = computeSmartPollDelay({
+          baseIntervalSeconds: config.pollingIntervalSeconds,
+          smartEnabled,
+          activeBurstRemaining: 0,
+          unchangedStreak: 0,
+          nowMs,
+          earliestResetMs: findEarliestResetMs(latestSnapshots, nowMs),
+          urgencyReason: smartEnabled
+            ? detectUrgentQuotaOrPace(latestSnapshots, {
+                lowThresholdPct: config.lowThresholdPct,
+                lowBalanceUsd: config.lowBalanceUsd,
+                nowMs,
+              })
+            : null,
+        });
+        currentPollDelayMs = recomputed.delayMs;
+        latestPollStatus = recomputed.status;
+        scheduleNextPoll();
+      }
+      const history = await historyStore.readRecent(DEFAULT_MAX_HISTORY_LINES);
+      updateAllViews(latestSnapshots, history, config, latestPollStatus);
+    },
+    onConnectProvider: async (providerId) => flows.connectProviderFlow(providerId),
+    onDisconnectProvider: async (providerId) => flows.disconnectProviderFlow(providerId),
+    onRemoveCustomProvider: async (providerId) => flows.removeCustomProviderFlow(providerId),
+    onCopySummary: async () => {
+      const config = readMonitorConfig();
+      const text = formatQuotaSummary(latestSnapshots, config.displayMode);
+      await vscode.env.clipboard.writeText(text);
+      vscode.window.setStatusBarMessage('QuotaDeck: Copied summary to clipboard', 3500);
+      return 'Copied summary to clipboard';
+    },
+  };
+
+  dashboard = new DashboardPanel(sharedCallbacks, context.extensionUri);
+  context.subscriptions.push(dashboard);
+
+  sidebarView = new SidebarViewProvider(
     {
-      onRefresh: async () => {
-        await refreshAll(true, true);
-      },
-      onClearHistory: async () => {
-        await historyStore.clear();
-        const config = readMonitorConfig();
-        dashboard.update(latestSnapshots, [], config);
-      },
-      onUpdateConfig: async (key, value) => {
-        await vscode.workspace
-          .getConfiguration('quotadeck')
-          .update(key, value, vscode.ConfigurationTarget.Global);
-        const config = readMonitorConfig();
-        statusBar.update(latestSnapshots, config);
-        if (key === 'pollingIntervalSeconds' || key === 'smartPolling') {
-          unchangedStreak = 0;
-          activeBurstRemaining = 0;
-          const nowMs = Date.now();
-          const smartEnabled = config.smartPolling !== false;
-          const recomputed = computeSmartPollDelay({
-            baseIntervalSeconds: config.pollingIntervalSeconds,
-            smartEnabled,
-            activeBurstRemaining: 0,
-            unchangedStreak: 0,
-            nowMs,
-            earliestResetMs: findEarliestResetMs(latestSnapshots, nowMs),
-            urgencyReason: smartEnabled
-              ? detectUrgentQuotaOrPace(latestSnapshots, {
-                  lowThresholdPct: config.lowThresholdPct,
-                  lowBalanceUsd: config.lowBalanceUsd,
-                  nowMs,
-                })
-              : null,
-          });
-          currentPollDelayMs = recomputed.delayMs;
-          latestPollStatus = recomputed.status;
-          scheduleNextPoll();
-        }
-        const history = await historyStore.readRecent(DEFAULT_MAX_HISTORY_LINES);
-        dashboard.update(latestSnapshots, history, config, latestPollStatus);
-      },
-      onConnectProvider: async (providerId) => flows.connectProviderFlow(providerId),
-      onDisconnectProvider: async (providerId) => flows.disconnectProviderFlow(providerId),
-      onRemoveCustomProvider: async (providerId) => flows.removeCustomProviderFlow(providerId),
-      onCopySummary: async () => {
-        const config = readMonitorConfig();
-        const text = formatQuotaSummary(latestSnapshots, config.displayMode);
-        await vscode.env.clipboard.writeText(text);
-        vscode.window.setStatusBarMessage('QuotaDeck: Copied summary to clipboard', 3500);
-        return 'Copied summary to clipboard';
+      ...sharedCallbacks,
+      onOpenDashboard: async () => {
+        await vscode.commands.executeCommand('quotadeck.openDashboard');
       },
     },
     context.extensionUri
   );
-  context.subscriptions.push(dashboard);
+  context.subscriptions.push(sidebarView);
+  if (typeof vscode.window.registerWebviewViewProvider === 'function') {
+    context.subscriptions.push(
+      vscode.window.registerWebviewViewProvider(SidebarViewProvider.viewType, sidebarView, {
+        webviewOptions: { retainContextWhenHidden: true },
+      })
+    );
+  }
 
   flows = createProviderOnboardingFlows({
     providers,
@@ -373,7 +401,7 @@ export function activate(context: vscode.ExtensionContext): void {
     vscode.commands.registerCommand('quotadeck.clearHistory', async () => {
       await historyStore.clear();
       const config = readMonitorConfig();
-      dashboard.update(latestSnapshots, [], config);
+      updateAllViews(latestSnapshots, [], config);
     })
   );
 
@@ -452,7 +480,8 @@ export function activate(context: vscode.ExtensionContext): void {
             e.affectsConfiguration('quotadeck.pollingIntervalSeconds') ||
             e.affectsConfiguration('quotadeck.smartPolling') ||
             e.affectsConfiguration('quotadeck.budgets') ||
-            e.affectsConfiguration('quotadeck.customProviders')
+            e.affectsConfiguration('quotadeck.customProviders') ||
+            e.affectsConfiguration('quotadeck.groqProbeModel')
           ) {
             unchangedStreak = 0;
             activeBurstRemaining = 0;
@@ -461,7 +490,7 @@ export function activate(context: vscode.ExtensionContext): void {
             void refreshAll(false, true);
           } else {
             void historyStore.readRecent(DEFAULT_MAX_HISTORY_LINES).then((history) => {
-              dashboard.update(latestSnapshots, history, config, latestPollStatus);
+              updateAllViews(latestSnapshots, history, config, latestPollStatus);
             });
           }
         }, 150);

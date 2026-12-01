@@ -37,6 +37,83 @@ export interface DashboardCallbacks {
   onCopySummary?: () => Promise<string | void>;
 }
 
+export function buildDashboardStatePayload(
+  snapshots: ProviderSnapshot[],
+  history: HistoryPoint[],
+  config: MonitorConfig,
+  pollStatus?: PollStatusInfo
+): Record<string, unknown> {
+  const liveProviders = snapshots.filter((s) => s.status === 'live');
+  const enrichedSnapshots = snapshots.map((s) => ({
+    ...s,
+    pools: s.pools.map((p) => {
+      const fiveHourResetMs = parseAgyResetTimestamp(p.fiveHourReset);
+      const weeklyResetMs = parseAgyResetTimestamp(p.weeklyReset);
+      const resetCandidates = [
+        fiveHourResetMs !== null ? { ms: fiveHourResetMs, raw: p.fiveHourReset } : null,
+        weeklyResetMs !== null ? { ms: weeklyResetMs, raw: p.weeklyReset } : null,
+      ].filter((c): c is { ms: number; raw: string | undefined } => c !== null);
+      resetCandidates.sort((a, b) => a.ms - b.ms);
+      const earliest = resetCandidates[0] ?? null;
+      const dualPacing = computeDualWindowPacing(p, fiveHourResetMs, weeklyResetMs);
+      return {
+        ...p,
+        weeklyResetLabel: formatResetCountdown(p.weeklyReset),
+        fiveHourResetLabel: formatResetCountdown(p.fiveHourReset),
+        weeklyResetMs,
+        fiveHourResetMs,
+        nextResetMs: earliest ? earliest.ms : null,
+        nextResetLabel: earliest ? formatResetCountdown(earliest.raw) : '--',
+        pacing: computePoolPacing(p, fiveHourResetMs, weeklyResetMs),
+        fiveHourPacing: dualPacing.fiveHour,
+        weeklyPacing: dualPacing.weekly,
+      };
+    }),
+  }));
+
+  const allPools = enrichedSnapshots
+    .filter((s) => s.status === 'live')
+    .flatMap((s) => s.pools.map((p) => ({ ...p, providerId: s.id, providerName: s.name })));
+
+  const lowest = [...allPools]
+    .filter((p) => typeof p.remainingPct === 'number')
+    .sort((a, b) => (a.remainingPct ?? 0) - (b.remainingPct ?? 0))[0];
+  const soonestReset = [...allPools]
+    .filter((p) => typeof p.nextResetMs === 'number')
+    .sort((a, b) => (a.nextResetMs ?? Infinity) - (b.nextResetMs ?? Infinity))[0];
+
+  const fiveHourSummary =
+    allPools.length > 0
+      ? allPools
+          .map((p) => (typeof p.fiveHourPct === 'number' ? `${p.fiveHourPct}%` : '--'))
+          .join(' / ')
+      : '--';
+
+  return {
+    snapshots: enrichedSnapshots,
+    history,
+    config,
+    pollStatus,
+    summary: {
+      liveCount: liveProviders.length,
+      totalCount: snapshots.length,
+      lowestPct: lowest ? lowest.remainingPct : null,
+      lowestLabel: lowest ? lowest.name : 'Unavailable',
+      lowestProviderId: lowest ? lowest.providerId : null,
+      lowestProviderName: lowest ? lowest.providerName : null,
+      lowestResetLabel: lowest ? lowest.nextResetLabel : '--',
+      nextResetMs: soonestReset ? soonestReset.nextResetMs : null,
+      nextResetLabel: soonestReset ? soonestReset.nextResetLabel : '--',
+      nextResetPoolName: soonestReset ? soonestReset.name : null,
+      nextResetProviderName: soonestReset ? soonestReset.providerName : null,
+      fiveHourSummary,
+      avgRemaining:
+        liveProviders.length > 0 ? averageRemainingPct(liveProviders[0].pools) : null,
+    },
+    updatedAt: new Date().toTimeString().slice(0, 8),
+  };
+}
+
 export class DashboardPanel implements vscode.Disposable {
   private panel: vscode.WebviewPanel | undefined;
   private panelDisposables: vscode.Disposable[] = [];
@@ -183,77 +260,14 @@ export class DashboardPanel implements vscode.Disposable {
       return;
     }
 
-    const liveProviders = this.latestSnapshots.filter((s) => s.status === 'live');
-    const enrichedSnapshots = this.latestSnapshots.map((s) => ({
-      ...s,
-      pools: s.pools.map((p) => {
-        const fiveHourResetMs = parseAgyResetTimestamp(p.fiveHourReset);
-        const weeklyResetMs = parseAgyResetTimestamp(p.weeklyReset);
-        const resetCandidates = [
-          fiveHourResetMs !== null ? { ms: fiveHourResetMs, raw: p.fiveHourReset } : null,
-          weeklyResetMs !== null ? { ms: weeklyResetMs, raw: p.weeklyReset } : null,
-        ].filter((c): c is { ms: number; raw: string | undefined } => c !== null);
-        resetCandidates.sort((a, b) => a.ms - b.ms);
-        const earliest = resetCandidates[0] ?? null;
-        const dualPacing = computeDualWindowPacing(p, fiveHourResetMs, weeklyResetMs);
-        return {
-          ...p,
-          weeklyResetLabel: formatResetCountdown(p.weeklyReset),
-          fiveHourResetLabel: formatResetCountdown(p.fiveHourReset),
-          weeklyResetMs,
-          fiveHourResetMs,
-          nextResetMs: earliest ? earliest.ms : null,
-          nextResetLabel: earliest ? formatResetCountdown(earliest.raw) : '--',
-          pacing: computePoolPacing(p, fiveHourResetMs, weeklyResetMs),
-          fiveHourPacing: dualPacing.fiveHour,
-          weeklyPacing: dualPacing.weekly,
-        };
-      }),
-    }));
-
-    const allPools = enrichedSnapshots
-      .filter((s) => s.status === 'live')
-      .flatMap((s) => s.pools.map((p) => ({ ...p, providerId: s.id, providerName: s.name })));
-
-    const lowest = [...allPools]
-      .filter((p) => typeof p.remainingPct === 'number')
-      .sort((a, b) => (a.remainingPct ?? 0) - (b.remainingPct ?? 0))[0];
-    const soonestReset = [...allPools]
-      .filter((p) => typeof p.nextResetMs === 'number')
-      .sort((a, b) => (a.nextResetMs ?? Infinity) - (b.nextResetMs ?? Infinity))[0];
-
-    const fiveHourSummary =
-      allPools.length > 0
-        ? allPools
-            .map((p) => (typeof p.fiveHourPct === 'number' ? `${p.fiveHourPct}%` : '--'))
-            .join(' / ')
-        : '--';
-
     void this.panel.webview.postMessage({
       command: 'state',
-      payload: {
-        snapshots: enrichedSnapshots,
-        history: this.latestHistory,
-        config: this.latestConfig,
-        pollStatus: this.latestPollStatus,
-        summary: {
-          liveCount: liveProviders.length,
-          totalCount: this.latestSnapshots.length,
-          lowestPct: lowest ? lowest.remainingPct : null,
-          lowestLabel: lowest ? lowest.name : 'Unavailable',
-          lowestProviderId: lowest ? lowest.providerId : null,
-          lowestProviderName: lowest ? lowest.providerName : null,
-          lowestResetLabel: lowest ? lowest.nextResetLabel : '--',
-          nextResetMs: soonestReset ? soonestReset.nextResetMs : null,
-          nextResetLabel: soonestReset ? soonestReset.nextResetLabel : '--',
-          nextResetPoolName: soonestReset ? soonestReset.name : null,
-          nextResetProviderName: soonestReset ? soonestReset.providerName : null,
-          fiveHourSummary,
-          avgRemaining:
-            liveProviders.length > 0 ? averageRemainingPct(liveProviders[0].pools) : null,
-        },
-        updatedAt: new Date().toTimeString().slice(0, 8),
-      },
+      payload: buildDashboardStatePayload(
+        this.latestSnapshots,
+        this.latestHistory,
+        this.latestConfig,
+        this.latestPollStatus
+      ),
     });
   }
 
@@ -403,6 +417,7 @@ export class DashboardPanel implements vscode.Disposable {
 
     <div class="filter-strip">
       <div class="provider-filter-tabs" id="providerFilterTabs"></div>
+      <button type="button" class="btn-ghost" id="toggleAllProvidersBtn" title="Collapse or expand all provider sections">Collapse All</button>
     </div>
 
     <div class="provider-stack" id="quotaBreakdown"></div>

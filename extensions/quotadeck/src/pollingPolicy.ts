@@ -327,6 +327,17 @@ export function evaluateProviderNextSchedule(params: {
     }
   }
 
+  if (typeof params.nextSnapshot.retryAfterMs === 'number' && params.nextSnapshot.retryAfterMs > 0) {
+    const cooldownUntil = params.nowMs + params.nextSnapshot.retryAfterMs;
+    return {
+      nextDueMs: cooldownUntil,
+      unchangedStreak,
+      activeBurstRemaining: 0,
+      lastSignature: sig,
+      depletedUntilMs: cooldownUntil,
+    };
+  }
+
   const depletedUntilMs = params.smartEnabled
     ? isProviderDepletedUntilReset(params.nextSnapshot, params.nowMs)
     : null;
@@ -341,15 +352,20 @@ export function evaluateProviderNextSchedule(params: {
     };
   }
 
+  const effectiveBaseSeconds =
+    params.nextSnapshot.id === 'groq' && params.smartEnabled
+      ? Math.max(300, params.baseIntervalSeconds)
+      : params.baseIntervalSeconds;
+
   const earliestResetMs = findEarliestResetMs([params.nextSnapshot], params.nowMs);
   const computed = computeSmartPollDelay({
-    baseIntervalSeconds: params.baseIntervalSeconds,
+    baseIntervalSeconds: effectiveBaseSeconds,
     smartEnabled: params.smartEnabled,
-    activeBurstRemaining,
+    activeBurstRemaining: params.nextSnapshot.id === 'groq' ? 0 : activeBurstRemaining,
     unchangedStreak,
     nowMs: params.nowMs,
     earliestResetMs,
-    urgencyReason: urgency,
+    urgencyReason: params.nextSnapshot.id === 'groq' ? null : urgency,
   });
 
   return {

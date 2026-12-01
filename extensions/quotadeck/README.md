@@ -7,7 +7,11 @@ Designed as an all-in-one **Antigravity monitor**, **Claude Code limit monitor**
 ![QuotaDeck Dashboard — Dark Theme](https://raw.githubusercontent.com/ChuBu0012/vscode-extension/main/docs/screenshots/quotadeck/dashboard-dark.png)
 
 <details>
-<summary>More Screenshots: Light Theme, Status Bar Tooltip, and 1-Click Presets</summary>
+<summary>More Screenshots: Sidebar View, Clean View, Light Theme, Status Bar Tooltip, and 1-Click Presets</summary>
+
+![QuotaDeck Activity Bar Sidebar View](https://raw.githubusercontent.com/ChuBu0012/vscode-extension/main/docs/screenshots/quotadeck/sidebar-view.png)
+
+![QuotaDeck Clean View — Charts & Percentages](https://raw.githubusercontent.com/ChuBu0012/vscode-extension/main/docs/screenshots/quotadeck/clean-view.png)
 
 ![QuotaDeck Dashboard — Light Theme](https://raw.githubusercontent.com/ChuBu0012/vscode-extension/main/docs/screenshots/quotadeck/dashboard-light.png)
 
@@ -70,6 +74,7 @@ code --install-extension quotadeck-<version>.vsix
 | **Cline / ClinePass** | 5h / weekly plan utilization or pay-as-you-go balance | Token via `+ Add Agent` (`SecretStorage`) | Yes until connected |
 | **Moonshot / Kimi** | Available balance (`USD` / `CNY`) + optional budget cap `%` | API key via `+ Add Agent` (`SecretStorage`, `.ai`/`.cn` auto) | Yes until connected |
 | **SiliconFlow** | Account total balance (`CNY`) + optional budget cap `%` | API key via `+ Add Agent` (`SecretStorage`) | Yes until connected |
+| **Groq** | Requests & Tokens rate limits + reset countdowns (`x-ratelimit-*` headers) | API key via `+ Add Agent` (`SecretStorage`) | Yes until connected |
 | **1-Click Presets** | LiteLLM Proxy, OpenAI Platform Costs, Anthropic Admin, Groq, Together, Mistral, Fireworks, Cerebras | `+ Add Agent -> Preset API / Gateway` (`SecretStorage`) | Shown once configured |
 | **Custom HTTP / CLI** | Any `https://` or `localhost` JSON API or local CLI command | Guided wizard in `+ Add Agent` or `quotadeck.customProviders` | Shown once configured |
 

@@ -29,6 +29,10 @@ Build customized, high-utility VS Code extensions for personal use and developer
   2. **Wave 3 Official Providers & Presets**: `Moonshot / Kimi` (`KM`), `SiliconFlow` (`SF`), and `Mistral` / `Fireworks AI` / `Cerebras` header presets (pending Phase 0 API/header spikes).
 
 ## Next Steps
+- **Completed (`quotadeck` v0.6.0 — Activity Bar Sidebar View & Reliability — 2026-12-01)**:
+  1. Added Activity Bar `viewsContainers` + compact `SidebarViewProvider` (`quotadeck.sidebarView`, `body.sidebar-mode`) sharing `webview.css`/`webview.js` and `buildDashboardStatePayload()`.
+  2. Added Claude `HTTP 429` `Retry-After` cooldown (`parseRetryAfterMs`, `ProviderSnapshot.retryAfterMs`, `pollingPolicy` cooldown gate) and `quotadeck.groqProbeModel` setting + `>= 5m` smart cadence floor for Groq.
+  3. Added `Pin to Top / Unpin` in provider `...` menus, `Collapse All / Expand All` button, and refreshed Store Screenshots (`sidebar-view.png`, `clean-view.png`, Groq in `dashboard-dark.png`).
 - **Completed (`quotadeck` v0.5.2 — Unified Status Bar Toggles & Smart ShortCodes — 2026-12-01)**:
   1. Created shared `statusBarTags.ts` (`resolveStatusBarKey`, `normalizeStatusBarEnabledKeys`, `buildStatusBarTagMap`) used by both `statusBar.ts` and Webview `client.ts`, enabling `Bar` toggles for all pools across all providers (`copilot`, `gemini-cli`, `moonshot`, `siliconflow`, `groq-requests`, `groq-tokens`).
   2. Added automatic multi-pool (`GQ` vs `GQ-R`/`GQ-T`) and collision-safe (`CU`/`CU2`) shortCode resolution plus `quotadeck.statusBarLabels` overrides.

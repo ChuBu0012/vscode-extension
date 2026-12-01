@@ -198,6 +198,27 @@ async function defaultLoadCredentials(): Promise<ClaudeCredentials | null> {
   return all[0] ?? null;
 }
 
+const DEFAULT_429_COOLDOWN_MS = 5 * 60_000;
+
+export function parseRetryAfterMs(raw: string | null | undefined, nowMs = Date.now()): number | undefined {
+  if (!raw) {
+    return undefined;
+  }
+  const trimmed = raw.trim();
+  if (!trimmed) {
+    return undefined;
+  }
+  const asSec = Number(trimmed);
+  if (Number.isFinite(asSec) && asSec > 0) {
+    return Math.max(30_000, Math.min(30 * 60_000, Math.round(asSec * 1000)));
+  }
+  const asDate = Date.parse(trimmed);
+  if (Number.isFinite(asDate) && asDate > nowMs) {
+    return Math.max(30_000, Math.min(30 * 60_000, asDate - nowMs));
+  }
+  return undefined;
+}
+
 async function defaultFetchUsageApi(accessToken: string): Promise<ClaudeUsageApiResponse> {
   const controller = new AbortController();
   const timer = setTimeout(() => controller.abort(), 10000);
@@ -214,7 +235,12 @@ async function defaultFetchUsageApi(accessToken: string): Promise<ClaudeUsageApi
     });
     if (!res.ok) {
       const err = new Error(`Claude OAuth usage HTTP ${res.status}`);
-      (err as { status?: number }).status = res.status;
+      (err as { status?: number; retryAfterMs?: number }).status = res.status;
+      if (res.status === 429) {
+        (err as { status?: number; retryAfterMs?: number }).retryAfterMs = parseRetryAfterMs(
+          res.headers.get('retry-after')
+        );
+      }
       throw err;
     }
     return (await res.json()) as ClaudeUsageApiResponse;
@@ -348,6 +374,27 @@ export class ClaudeCodeProvider implements QuotaProvider {
           sourceKind: 'Unavailable',
           pools: [],
           note: 'Claude subscription or permission inactive (403) — check your Claude plan/login',
+        };
+      }
+      if (status === 429) {
+        const retryMs = (err as { retryAfterMs?: number })?.retryAfterMs ?? DEFAULT_429_COOLDOWN_MS;
+        const mins = Math.max(1, Math.ceil(retryMs / 60_000));
+        if (this.cachedSnapshot) {
+          return {
+            ...this.cachedSnapshot,
+            retryAfterMs: retryMs,
+            note: `Rate limited (429) — using cached snapshot, retrying in ~${mins}m`,
+          };
+        }
+        return {
+          id: this.id,
+          shortCode: 'CL',
+          name: 'Claude Code',
+          status: 'unavailable',
+          sourceKind: 'Unavailable',
+          pools: [],
+          retryAfterMs: retryMs,
+          note: `Claude OAuth rate limited (429) — auto-retrying in ~${mins}m`,
         };
       }
       if (this.cachedSnapshot) {
