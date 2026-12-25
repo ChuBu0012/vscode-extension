@@ -2,6 +2,18 @@
   "version": "0.2.0",
   "configurations": [
     {
+      "name": "Run MarkDeck",
+      "type": "extensionHost",
+      "request": "launch",
+      "args": [
+        "--extensionDevelopmentPath=${workspaceFolder}/extensions/markdeck"
+      ],
+      "outFiles": [
+        "${workspaceFolder}/extensions/markdeck/dist/**/*.js"
+      ],
+      "preLaunchTask": "markdeck:watch"
+    },
+    {
       "name": "Run QuotaDeck",
       "type": "extensionHost",
       "request": "launch",

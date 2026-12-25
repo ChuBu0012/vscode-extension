@@ -1,0 +1,301 @@
+{
+  "name": "markdeck",
+  "displayName": "MarkDeck — Markdown & Mermaid Preview",
+  "description": "High-craft Markdown preview for VS Code with offline Mermaid diagrams (Lightbox Zoom/Pan + SVG/PNG export), KaTeX math, GFM Alerts, Frontmatter cards, Highlight.js code blocks, Collapsible TOC, Bidirectional Scroll Sync, and Self-Contained HTML export.",
+  "version": "0.2.0",
+  "publisher": "pornput-s",
+  "author": {
+    "name": "pornput.s"
+  },
+  "icon": "resources/icon.png",
+  "galleryBanner": {
+    "color": "#0e1726",
+    "theme": "dark"
+  },
+  "homepage": "https://github.com/ChuBu0012/vscode-extension/tree/main/extensions/markdeck#readme",
+  "bugs": {
+    "url": "https://github.com/ChuBu0012/vscode-extension/issues"
+  },
+  "qna": "marketplace",
+  "repository": {
+    "type": "git",
+    "url": "https://github.com/ChuBu0012/vscode-extension"
+  },
+  "license": "MIT",
+  "keywords": [
+    "markdown",
+    "markdown-preview",
+    "mermaid",
+    "mermaid-preview",
+    "diagrams",
+    "katex",
+    "latex",
+    "math",
+    "gfm",
+    "github-alerts",
+    "toc",
+    "scroll-sync",
+    "html-export",
+    "documentation",
+    "preview"
+  ],
+  "engines": {
+    "vscode": "^1.90.0"
+  },
+  "categories": [
+    "Visualization",
+    "Formatters",
+    "Other"
+  ],
+  "main": "./dist/extension.js",
+  "activationEvents": [
+    "onLanguage:markdown"
+  ],
+  "contributes": {
+    "commands": [
+      {
+        "command": "markdeck.openPreviewToSide",
+        "title": "Open Preview to the Side",
+        "category": "MarkDeck",
+        "icon": {
+          "light": "resources/preview-light.svg",
+          "dark": "resources/preview-dark.svg"
+        }
+      },
+      {
+        "command": "markdeck.openPreview",
+        "title": "Open Preview in New Tab",
+        "category": "MarkDeck",
+        "icon": {
+          "light": "resources/preview-light.svg",
+          "dark": "resources/preview-dark.svg"
+        }
+      },
+      {
+        "command": "markdeck.togglePin",
+        "title": "Toggle Pin / Lock Preview",
+        "category": "MarkDeck",
+        "icon": "$(pin)"
+      },
+      {
+        "command": "markdeck.toggleToc",
+        "title": "Toggle Table of Contents",
+        "category": "MarkDeck",
+        "icon": "$(list-tree)"
+      },
+      {
+        "command": "markdeck.exportHtml",
+        "title": "Export Self-Contained HTML",
+        "category": "MarkDeck",
+        "icon": "$(export)"
+      },
+      {
+        "command": "markdeck.openInBrowser",
+        "title": "Open in Browser (Print / PDF)",
+        "category": "MarkDeck",
+        "icon": "$(globe)"
+      },
+      {
+        "command": "markdeck.copyHtml",
+        "title": "Copy Rendered HTML",
+        "category": "MarkDeck",
+        "icon": "$(copy)"
+      }
+    ],
+    "menus": {
+      "editor/title": [
+        {
+          "command": "markdeck.openPreviewToSide",
+          "when": "editorLangId == markdown && !config.markdeck.openInNewTab",
+          "group": "navigation@1"
+        },
+        {
+          "command": "markdeck.openPreview",
+          "when": "editorLangId == markdown && config.markdeck.openInNewTab",
+          "group": "navigation@1"
+        },
+        {
+          "command": "markdeck.openPreview",
+          "when": "editorLangId == markdown && !config.markdeck.openInNewTab",
+          "group": "1_markdeck@1"
+        },
+        {
+          "command": "markdeck.openPreviewToSide",
+          "when": "editorLangId == markdown && config.markdeck.openInNewTab",
+          "group": "1_markdeck@1"
+        }
+      ],
+      "editor/context": [
+        {
+          "command": "markdeck.openPreviewToSide",
+          "when": "editorLangId == markdown",
+          "group": "navigation@1"
+        },
+        {
+          "command": "markdeck.openPreview",
+          "when": "editorLangId == markdown",
+          "group": "navigation@2"
+        }
+      ],
+      "editor/title/context": [
+        {
+          "command": "markdeck.openPreviewToSide",
+          "when": "resourceLangId == markdown",
+          "group": "navigation@1"
+        },
+        {
+          "command": "markdeck.openPreview",
+          "when": "resourceLangId == markdown",
+          "group": "navigation@2"
+        }
+      ],
+      "explorer/context": [
+        {
+          "command": "markdeck.openPreviewToSide",
+          "when": "resourceExtname == .md || resourceExtname == .markdown || resourceExtname == .mdx",
+          "group": "navigation@1"
+        },
+        {
+          "command": "markdeck.openPreview",
+          "when": "resourceExtname == .md || resourceExtname == .markdown || resourceExtname == .mdx",
+          "group": "navigation@2"
+        }
+      ],
+      "commandPalette": [
+        {
+          "command": "markdeck.openPreviewToSide",
+          "when": "editorLangId == markdown"
+        },
+        {
+          "command": "markdeck.openPreview",
+          "when": "editorLangId == markdown"
+        }
+      ]
+    },
+    "keybindings": [
+      {
+        "command": "markdeck.openPreviewToSide",
+        "key": "ctrl+k m",
+        "mac": "cmd+k m",
+        "when": "editorLangId == markdown"
+      },
+      {
+        "command": "markdeck.openPreview",
+        "key": "ctrl+k shift+m",
+        "mac": "cmd+k shift+m",
+        "when": "editorLangId == markdown"
+      }
+    ],
+    "configuration": {
+      "title": "MarkDeck",
+      "properties": {
+        "markdeck.theme": {
+          "type": "string",
+          "enum": ["native", "github", "editorial"],
+          "default": "native",
+          "description": "Visual reading theme preset for the Markdown preview."
+        },
+        "markdeck.readingWidth": {
+          "type": "string",
+          "enum": ["normal", "wide"],
+          "default": "normal",
+          "description": "Content column width in the preview ('normal' for comfortable reading, 'wide' for wide tables and diagrams)."
+        },
+        "markdeck.fontSize": {
+          "type": "number",
+          "default": 15.5,
+          "minimum": 12,
+          "maximum": 22,
+          "description": "Base body font size in pixels for the MarkDeck preview and exported HTML (12–22)."
+        },
+        "markdeck.scrollSync": {
+          "type": "boolean",
+          "default": true,
+          "description": "Enable bidirectional scroll synchronization between the Markdown editor and the preview."
+        },
+        "markdeck.openInNewTab": {
+          "type": "boolean",
+          "default": false,
+          "description": "Open MarkDeck preview in a new tab in the current editor group instead of splitting to the side when clicking the Editor Title Bar button."
+        },
+        "markdeck.autoOpen": {
+          "type": "boolean",
+          "default": false,
+          "description": "Automatically open MarkDeck preview to the side when opening a Markdown file."
+        },
+        "markdeck.showHeader": {
+          "type": "boolean",
+          "default": true,
+          "description": "Show the minimalist 1px header toolbar at the top of the preview."
+        },
+        "markdeck.allowRemoteImages": {
+          "type": "boolean",
+          "default": true,
+          "description": "Allow loading remote HTTPS images in the preview (e.g., README badges and screenshots)."
+        },
+        "markdeck.trustedIframeHosts": {
+          "type": "array",
+          "items": {
+            "type": "string"
+          },
+          "default": [
+            "www.youtube.com",
+            "youtube.com",
+            "www.youtube-nocookie.com",
+            "player.vimeo.com",
+            "codepen.io",
+            "codesandbox.io",
+            "www.figma.com",
+            "embed.figma.com",
+            "www.loom.com"
+          ],
+          "description": "Hostnames allowed for sandboxed <iframe> embeds when the VS Code workspace is trusted."
+        },
+        "markdeck.customCss": {
+          "type": "string",
+          "default": "",
+          "description": "Optional inline custom CSS rules injected into the MarkDeck preview and exported HTML."
+        },
+        "markdeck.customCssPath": {
+          "type": "string",
+          "default": "",
+          "description": "Optional path (relative to workspace or absolute) to a custom CSS stylesheet."
+        }
+      }
+    }
+  },
+  "scripts": {
+    "vscode:prepublish": "bun run compile:prod",
+    "compile": "bun esbuild.js",
+    "compile:prod": "bun esbuild.js --production",
+    "watch": "bun esbuild.js --watch",
+    "typecheck": "bunx tsc --noEmit",
+    "test": "bun test",
+    "package": "bun run compile:prod && bunx @vscode/vsce package --no-dependencies"
+  },
+  "dependencies": {
+    "dompurify": "^3.2.4",
+    "highlight.js": "^11.11.1",
+    "js-yaml": "^4.1.0",
+    "katex": "^0.16.21",
+    "markdown-it": "^14.1.0",
+    "markdown-it-abbr": "^2.0.0",
+    "markdown-it-container": "^4.0.0",
+    "markdown-it-deflist": "^3.0.0",
+    "markdown-it-emoji": "^3.0.0",
+    "markdown-it-footnote": "^4.0.0",
+    "markdown-it-mark": "^4.0.0",
+    "markdown-it-sub": "^2.0.0",
+    "markdown-it-sup": "^2.0.0",
+    "mermaid": "^11.4.1"
+  },
+  "devDependencies": {
+    "@types/js-yaml": "^4.0.9",
+    "@types/katex": "^0.16.7",
+    "@types/markdown-it": "^14.1.2",
+    "@types/node": "^20.14.0",
+    "@types/vscode": "^1.90.0",
+    "esbuild": "^0.21.5",
+    "typescript": "^5.4.5"
+  }
+}

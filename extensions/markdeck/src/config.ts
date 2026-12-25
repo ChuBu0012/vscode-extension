@@ -1,0 +1,75 @@
+import * as vscode from 'vscode';
+import type { MarkDeckConfig, ReadingWidth, ThemePreset, VsCodeColorThemeKind } from './types';
+
+export const DEFAULT_FONT_SIZE = 15.5;
+export const MIN_FONT_SIZE = 12;
+export const MAX_FONT_SIZE = 22;
+
+export const DEFAULT_TRUSTED_IFRAME_HOSTS: readonly string[] = [
+  'www.youtube.com',
+  'youtube.com',
+  'www.youtube-nocookie.com',
+  'player.vimeo.com',
+  'codepen.io',
+  'codesandbox.io',
+  'www.figma.com',
+  'embed.figma.com',
+  'www.loom.com',
+];
+
+export function normalizeTheme(value: unknown): ThemePreset {
+  if (value === 'github' || value === 'editorial' || value === 'native') {
+    return value;
+  }
+  return 'native';
+}
+
+export function normalizeWidth(value: unknown): ReadingWidth {
+  if (value === 'wide' || value === 'normal') {
+    return value;
+  }
+  return 'normal';
+}
+
+export function normalizeFontSize(value: unknown): number {
+  const num = typeof value === 'number' ? value : Number.parseFloat(String(value ?? ''));
+  if (!Number.isFinite(num)) {
+    return DEFAULT_FONT_SIZE;
+  }
+  const clamped = Math.min(MAX_FONT_SIZE, Math.max(MIN_FONT_SIZE, num));
+  return Math.round(clamped * 2) / 2;
+}
+
+export function getMarkDeckConfig(): MarkDeckConfig {
+  const cfg = vscode.workspace.getConfiguration('markdeck');
+  const rawHosts = cfg.get<string[]>('trustedIframeHosts', [...DEFAULT_TRUSTED_IFRAME_HOSTS]);
+  const trustedIframeHosts = Array.isArray(rawHosts)
+    ? rawHosts.map((h) => String(h).trim().toLowerCase()).filter(Boolean)
+    : [...DEFAULT_TRUSTED_IFRAME_HOSTS];
+
+  return {
+    theme: normalizeTheme(cfg.get<string>('theme', 'native')),
+    readingWidth: normalizeWidth(cfg.get<string>('readingWidth', 'normal')),
+    fontSize: normalizeFontSize(cfg.get<number>('fontSize', DEFAULT_FONT_SIZE)),
+    scrollSync: Boolean(cfg.get<boolean>('scrollSync', true)),
+    autoOpen: Boolean(cfg.get<boolean>('autoOpen', false)),
+    showHeader: Boolean(cfg.get<boolean>('showHeader', true)),
+    allowRemoteImages: Boolean(cfg.get<boolean>('allowRemoteImages', true)),
+    trustedIframeHosts,
+    customCss: String(cfg.get<string>('customCss', '') ?? ''),
+    customCssPath: String(cfg.get<string>('customCssPath', '') ?? '').trim(),
+  };
+}
+
+export function getColorThemeKind(): VsCodeColorThemeKind {
+  switch (vscode.window.activeColorTheme.kind) {
+    case vscode.ColorThemeKind.Light:
+    case vscode.ColorThemeKind.HighContrastLight:
+      return 'light';
+    case vscode.ColorThemeKind.HighContrast:
+      return 'high-contrast';
+    case vscode.ColorThemeKind.Dark:
+    default:
+      return 'dark';
+  }
+}

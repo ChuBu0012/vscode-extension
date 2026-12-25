@@ -1,0 +1,21 @@
+<svg xmlns="http://www.w3.org/2000/svg" width="256" height="256" viewBox="0 0 256 256">
+  <defs>
+    <!-- Single unmistakable bold geometric M silhouette -->
+    <clipPath id="m-clip">
+      <path d="M 34 202 V 54 H 80 L 128 134 L 176 54 H 222 V 202 H 182 V 114 L 142 178 H 114 L 74 114 V 202 Z"/>
+    </clipPath>
+  </defs>
+
+  <!-- Full-bleed background matching QuotaDeck -->
+  <rect x="0" y="0" width="256" height="256" rx="0" fill="#0e1726"/>
+
+  <!-- Connected solid M painted with QuotaDeck flat color blocks -->
+  <g clip-path="url(#m-clip)">
+    <!-- Base primary blue (fills right side cleanly) -->
+    <rect x="0" y="0" width="256" height="256" fill="#1d6ff2"/>
+    <!-- Left emerald green wing -->
+    <polygon points="0,0 100,0 128,150 128,256 0,256" fill="#10b981"/>
+    <!-- Center amber chevron ribbon -->
+    <polygon points="74,0 182,0 128,178" fill="#f59e0b"/>
+  </g>
+</svg>
