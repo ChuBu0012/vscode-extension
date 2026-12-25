@@ -1,6 +1,6 @@
 # Changelog
 
-All notable changes to **MDDeck — Markdown & Mermaid Preview** are documented here.
+All notable changes to **MDDeck — Rich Docs, Math & Mermaid Studio** are documented here.
 
 ## [0.2.0] - 2026-12-25
 

@@ -1,4 +1,4 @@
-# MDDeck — Markdown & Mermaid Preview
+# MDDeck — Rich Docs, Math & Mermaid Studio
 
 Standalone, offline-first Markdown preview for Visual Studio Code built for technical specs, READMEs, and documentation workflows.
 

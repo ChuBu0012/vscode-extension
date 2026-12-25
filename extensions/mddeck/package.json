@@ -1,6 +1,6 @@
 {
   "name": "mddeck",
-  "displayName": "MDDeck — Markdown & Mermaid Preview",
+  "displayName": "MDDeck — Rich Docs, Math & Mermaid Studio",
   "description": "High-craft Markdown preview for VS Code with offline Mermaid diagrams (Lightbox Zoom/Pan + SVG/PNG export), KaTeX math, GFM Alerts, Frontmatter cards, Highlight.js code blocks, Collapsible TOC, Bidirectional Scroll Sync, and Self-Contained HTML export.",
   "version": "0.2.0",
   "publisher": "pornput-s",
