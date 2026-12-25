@@ -41,7 +41,7 @@ jobs:
           name: quotadeck-vsix
           path: extensions/quotadeck/*.vsix
 
-  markdeck:
+  mddeck:
     runs-on: ubuntu-latest
     steps:
       - name: Checkout repository
@@ -56,21 +56,21 @@ jobs:
         run: bun install --frozen-lockfile
 
       - name: Typecheck extension host and webview
-        working-directory: extensions/markdeck
+        working-directory: extensions/mddeck
         run: |
           bunx tsc --noEmit
           bunx tsc -p src/ui/webview/tsconfig.json --noEmit
 
       - name: Run unit tests
-        working-directory: extensions/markdeck
+        working-directory: extensions/mddeck
         run: bun test
 
       - name: Package VSIX
-        working-directory: extensions/markdeck
+        working-directory: extensions/mddeck
         run: bun run package
 
       - name: Upload VSIX artifact
         uses: actions/upload-artifact@v6
         with:
-          name: markdeck-vsix
-          path: extensions/markdeck/*.vsix
+          name: mddeck-vsix
+          path: extensions/mddeck/*.vsix

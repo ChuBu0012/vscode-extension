@@ -7,7 +7,7 @@ const TASK_PREFIX_RE = /^\[([ xX])\]\s+/;
  * checkboxes carrying exact 0-based source line numbers (`data-line`).
  */
 export function taskListPlugin(md: MarkdownIt, lineOffset = 0): void {
-  md.core.ruler.after('inline', 'markdeck_task_lists', (state) => {
+  md.core.ruler.after('inline', 'mddeck_task_lists', (state) => {
     const tokens = state.tokens;
 
     for (let i = 2; i < tokens.length; i += 1) {

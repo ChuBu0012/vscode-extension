@@ -104,7 +104,7 @@ const tocStatsEl = document.getElementById('tocStats') as HTMLDivElement;
 const scrollContainer = document.getElementById('scrollContainer') as HTMLDivElement;
 const frontmatterHost = document.getElementById('frontmatterHost') as HTMLDivElement;
 const articleEl = document.getElementById('article') as HTMLElement;
-const customCssEl = document.getElementById('markdeckCustomCss') as HTMLStyleElement;
+const customCssEl = document.getElementById('mddeckCustomCss') as HTMLStyleElement;
 const statusToast = document.getElementById('statusToast') as HTMLDivElement;
 
 // Lightbox DOM refs

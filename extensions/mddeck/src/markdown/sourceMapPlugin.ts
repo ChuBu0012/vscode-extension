@@ -23,7 +23,7 @@ export function sourceMapAndTocPlugin(
 ): void {
   const slugCounts = new Map<string, number>();
 
-  md.core.ruler.after('inline', 'markdeck_sourcemap_toc', (state) => {
+  md.core.ruler.after('inline', 'mddeck_sourcemap_toc', (state) => {
     const tokens = state.tokens;
 
     for (let i = 0; i < tokens.length; i += 1) {

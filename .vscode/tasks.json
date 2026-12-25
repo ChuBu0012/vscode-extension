@@ -2,11 +2,11 @@
   "version": "2.0.0",
   "tasks": [
     {
-      "label": "markdeck:watch",
+      "label": "mddeck:watch",
       "type": "shell",
       "command": "bun run watch",
       "options": {
-        "cwd": "${workspaceFolder}/extensions/markdeck"
+        "cwd": "${workspaceFolder}/extensions/mddeck"
       },
       "isBackground": true,
       "problemMatcher": "$esbuild-watch"

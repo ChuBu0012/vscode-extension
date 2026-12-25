@@ -7,7 +7,7 @@ export interface DocumentStats {
   readingTimeMinutes: number;
 }
 
-export interface MarkDeckConfig {
+export interface MDDeckConfig {
   theme: ThemePreset;
   readingWidth: ReadingWidth;
   fontSize: number;

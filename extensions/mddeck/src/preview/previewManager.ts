@@ -1,16 +1,16 @@
 import * as vscode from 'vscode';
-import { getMarkDeckConfig } from '../config';
-import type { MarkDeckStateStore } from '../storage/stateStore';
-import { MarkDeckPreviewPanel } from './previewPanel';
+import { getMDDeckConfig } from '../config';
+import type { MDDeckStateStore } from '../storage/stateStore';
+import { MDDeckPreviewPanel } from './previewPanel';
 
-export class MarkDeckPreviewManager implements vscode.Disposable {
-  private activePanel: MarkDeckPreviewPanel | null = null;
-  private readonly pinnedPanels = new Set<MarkDeckPreviewPanel>();
+export class MDDeckPreviewManager implements vscode.Disposable {
+  private activePanel: MDDeckPreviewPanel | null = null;
+  private readonly pinnedPanels = new Set<MDDeckPreviewPanel>();
   private readonly disposables: vscode.Disposable[] = [];
 
   constructor(
     private readonly extensionUri: vscode.Uri,
-    private readonly stateStore: MarkDeckStateStore
+    private readonly stateStore: MDDeckStateStore
   ) {
     this.disposables.push(
       vscode.window.onDidChangeActiveTextEditor((editor) => this.handleActiveEditorChange(editor)),
@@ -21,10 +21,10 @@ export class MarkDeckPreviewManager implements vscode.Disposable {
       ),
       vscode.window.onDidChangeActiveColorTheme(() => this.broadcastEnvChange(false)),
       vscode.workspace.onDidChangeConfiguration((event) => {
-        if (event.affectsConfiguration('markdeck')) {
+        if (event.affectsConfiguration('mddeck')) {
           const cspAffected =
-            event.affectsConfiguration('markdeck.allowRemoteImages') ||
-            event.affectsConfiguration('markdeck.trustedIframeHosts');
+            event.affectsConfiguration('mddeck.allowRemoteImages') ||
+            event.affectsConfiguration('mddeck.trustedIframeHosts');
           this.broadcastEnvChange(cspAffected);
         }
       }),
@@ -45,7 +45,7 @@ export class MarkDeckPreviewManager implements vscode.Disposable {
     }
 
     if (!doc) {
-      vscode.window.setStatusBarMessage('MarkDeck: Open a Markdown file to preview', 3000);
+      vscode.window.setStatusBarMessage('MDDeck: Open a Markdown file to preview', 3000);
       return;
     }
 
@@ -56,7 +56,7 @@ export class MarkDeckPreviewManager implements vscode.Disposable {
       return;
     }
 
-    const created = new MarkDeckPreviewPanel(
+    const created = new MDDeckPreviewPanel(
       this.extensionUri,
       doc,
       viewColumn,
@@ -82,7 +82,7 @@ export class MarkDeckPreviewManager implements vscode.Disposable {
   public exportActive(mode: 'saveHtml' | 'openBrowser' | 'copyHtml'): void {
     const target = this.getFocusedOrActivePanel();
     if (!target) {
-      vscode.window.setStatusBarMessage('MarkDeck: No active preview panel to export', 3000);
+      vscode.window.setStatusBarMessage('MDDeck: No active preview panel to export', 3000);
       return;
     }
     target.requestExport(mode);
@@ -100,8 +100,8 @@ export class MarkDeckPreviewManager implements vscode.Disposable {
     }
   }
 
-  private getAllPanels(): MarkDeckPreviewPanel[] {
-    const list: MarkDeckPreviewPanel[] = [];
+  private getAllPanels(): MDDeckPreviewPanel[] {
+    const list: MDDeckPreviewPanel[] = [];
     if (this.activePanel) {
       list.push(this.activePanel);
     }
@@ -111,7 +111,7 @@ export class MarkDeckPreviewManager implements vscode.Disposable {
     return list;
   }
 
-  private getFocusedOrActivePanel(): MarkDeckPreviewPanel | null {
+  private getFocusedOrActivePanel(): MDDeckPreviewPanel | null {
     for (const panel of this.getAllPanels()) {
       if (panel.isActive) {
         return panel;
@@ -120,14 +120,14 @@ export class MarkDeckPreviewManager implements vscode.Disposable {
     return this.activePanel ?? this.pinnedPanels.values().next().value ?? null;
   }
 
-  private handlePanelDisposed(panel: MarkDeckPreviewPanel): void {
+  private handlePanelDisposed(panel: MDDeckPreviewPanel): void {
     if (this.activePanel === panel) {
       this.activePanel = null;
     }
     this.pinnedPanels.delete(panel);
   }
 
-  private handlePinChanged(panel: MarkDeckPreviewPanel, pinned: boolean): void {
+  private handlePinChanged(panel: MDDeckPreviewPanel, pinned: boolean): void {
     if (pinned) {
       if (this.activePanel === panel) {
         this.activePanel = null;
@@ -153,7 +153,7 @@ export class MarkDeckPreviewManager implements vscode.Disposable {
       return;
     }
 
-    const cfg = getMarkDeckConfig();
+    const cfg = getMDDeckConfig();
     if (cfg.autoOpen) {
       this.openPreview(vscode.ViewColumn.Beside);
     }

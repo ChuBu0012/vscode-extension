@@ -1,5 +1,5 @@
 ---
-title: MarkDeck Feature Showcase
+title: MDDeck Feature Showcase
 author: pornput.s
 version: 0.1.0
 status: Ready
@@ -12,22 +12,22 @@ tags:
   - vscode-extension
 ---
 
-# MarkDeck Feature Showcase
+# MDDeck Feature Showcase
 
-เอกสารตัวอย่างนี้รวมทุก format ที่ **MarkDeck** รองรับไว้ในไฟล์เดียว — เปิดด้วยคีย์ลัด <kbd>Cmd</kbd>+<kbd>K</kbd> <kbd>M</kbd> (หรือ <kbd>Ctrl</kbd>+<kbd>K</kbd> <kbd>M</kbd>) แล้วลองทดสอบ **TOC Drawer**, **Theme Presets (`Native` / `GitHub` / `Editorial`)**, **Width (`Normal` / `Wide`)**, **Bidirectional Scroll Sync**, **Mermaid Lightbox** และ **Export Self-Contained HTML** ได้เลยครับ
+เอกสารตัวอย่างนี้รวมทุก format ที่ **MDDeck** รองรับไว้ในไฟล์เดียว — เปิดด้วยคีย์ลัด <kbd>Cmd</kbd>+<kbd>K</kbd> <kbd>M</kbd> (หรือ <kbd>Ctrl</kbd>+<kbd>K</kbd> <kbd>M</kbd>) แล้วลองทดสอบ **TOC Drawer**, **Theme Presets (`Native` / `GitHub` / `Editorial`)**, **Width (`Normal` / `Wide`)**, **Bidirectional Scroll Sync**, **Mermaid Lightbox** และ **Export Self-Contained HTML** ได้เลยครับ
 
 ---
 
 ## 1. Typography & Extended Markdown
 
-MarkDeck รองรับ CommonMark, GFM และ Extended Markdown ครบชุด:
+MDDeck รองรับ CommonMark, GFM และ Extended Markdown ครบชุด:
 
 - **Bold**, *Italic*, ***Bold Italic***, ~~Strikethrough~~, และ ==Highlighted Text==
 - Chemical formula & math exponents: H~2~O, CO~2~, E = mc^2^, 2^10^ = 1024
 - Keyboard shortcuts: กด <kbd>Cmd</kbd>+<kbd>F</kbd> เพื่อค้นหาใน Preview หรือ <kbd>Esc</kbd> เพื่อปิด Mermaid Lightbox
-- Inline code: `bun run --cwd extensions/markdeck compile`
+- Inline code: `bun run --cwd extensions/mddeck compile`
 - Emoji shortcodes: :rocket: :sparkles: :white_check_mark: :memo:
-- Abbreviations: MarkDeck รองรับทั้ง GFM และ CSP พร้อม KaTeX แบบ 100% offline[^1]
+- Abbreviations: MDDeck รองรับทั้ง GFM และ CSP พร้อม KaTeX แบบ 100% offline[^1]
 - Autolink: https://github.com/ChuBu0012/vscode-extension และ anchor link ไปยัง [Mermaid Diagrams](#5-mermaid-diagrams-offline--lightbox)
 
 *[GFM]: GitHub Flavored Markdown
@@ -35,7 +35,7 @@ MarkDeck รองรับ CommonMark, GFM และ Extended Markdown คร�
 
 ### Definition List
 
-MarkDeck
+MDDeck
 : Standalone Custom Webview Markdown Preview สำหรับ VS Code ที่ bundle Mermaid, KaTeX และ Highlight.js แบบ offline
 
 Bidirectional Scroll Sync
@@ -69,7 +69,7 @@ Bidirectional Scroll Sync
 > **Important:** ไฟล์ที่ export เป็น Self-Contained HTML จะฝัง CSS, KaTeX `.woff2` fonts และ Mermaid SVG ไว้ในไฟล์เดียว เปิดอ่านแบบ offline ได้ทุกเครื่อง
 
 > [!WARNING]
-> **Warning:** การเปลี่ยน `markdeck.allowRemoteImages` หรือ `markdeck.trustedIframeHosts` จะรีเฟรช Webview CSP ใหม่อัตโนมัติ
+> **Warning:** การเปลี่ยน `mddeck.allowRemoteImages` หรือ `mddeck.trustedIframeHosts` จะรีเฟรช Webview CSP ใหม่อัตโนมัติ
 
 > [!CAUTION]
 > **Caution:** แท็ก `<script>`, attribute `on*` และ `javascript:` URLs จะถูกตัดออกทั้งฝั่ง Extension Host และ Webview (`DOMPurify`) เสมอ
@@ -104,7 +104,7 @@ Bidirectional Scroll Sync
 
 ทุก diagram ด้านล่างแสดงแบบ **Static** ในหน้าเอกสาร (ไม่แย่ง scroll) และคลิกเปิด **Lightbox** เพื่อ Zoom/Pan/Copy SVG/Save PNG/ดู Source ได้ครับ
 
-### 5.1 Flowchart — MarkDeck Rendering Pipeline
+### 5.1 Flowchart — MDDeck Rendering Pipeline
 
 ```mermaid
 flowchart LR
@@ -128,7 +128,7 @@ sequenceDiagram
   actor User
   participant Editor as VS Code Editor
   participant Host as Extension Host
-  participant Webview as MarkDeck Webview
+  participant Webview as MDDeck Webview
 
   User->>Editor: Edit Markdown / Scroll
   Editor->>Host: onDidChangeTextDocument (150ms debounce)
@@ -182,7 +182,7 @@ erDiagram
 
 ```mermaid
 gantt
-  title MarkDeck v0.1.0 Implementation Milestones
+  title MDDeck v0.1.0 Implementation Milestones
   dateFormat  YYYY-MM-DD
   section Core
   Parser & Sanitizer      :done,    p1, 2026-12-20, 2d
@@ -198,7 +198,7 @@ gantt
 
 ```mermaid
 mindmap
-  root((MarkDeck))
+  root((MDDeck))
     Formats
       GFM & Tables
       Frontmatter

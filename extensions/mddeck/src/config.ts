@@ -1,5 +1,5 @@
 import * as vscode from 'vscode';
-import type { MarkDeckConfig, ReadingWidth, ThemePreset, VsCodeColorThemeKind } from './types';
+import type { MDDeckConfig, ReadingWidth, ThemePreset, VsCodeColorThemeKind } from './types';
 
 export const DEFAULT_FONT_SIZE = 15.5;
 export const MIN_FONT_SIZE = 12;
@@ -40,8 +40,8 @@ export function normalizeFontSize(value: unknown): number {
   return Math.round(clamped * 2) / 2;
 }
 
-export function getMarkDeckConfig(): MarkDeckConfig {
-  const cfg = vscode.workspace.getConfiguration('markdeck');
+export function getMDDeckConfig(): MDDeckConfig {
+  const cfg = vscode.workspace.getConfiguration('mddeck');
   const rawHosts = cfg.get<string[]>('trustedIframeHosts', [...DEFAULT_TRUSTED_IFRAME_HOSTS]);
   const trustedIframeHosts = Array.isArray(rawHosts)
     ? rawHosts.map((h) => String(h).trim().toLowerCase()).filter(Boolean)

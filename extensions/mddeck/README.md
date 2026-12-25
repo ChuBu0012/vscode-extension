@@ -1,4 +1,4 @@
-# MarkDeck — Markdown & Mermaid Preview
+# MDDeck — Markdown & Mermaid Preview
 
 Standalone, offline-first Markdown preview for Visual Studio Code built for technical specs, READMEs, and documentation workflows.
 
@@ -20,37 +20,37 @@ Standalone, offline-first Markdown preview for Visual Studio Code built for tech
 
 ## Usage & Shortcuts
 
-- Click the **MarkDeck: Open Preview to the Side** icon in the Markdown Editor Title Bar.
+- Click the **MDDeck: Open Preview to the Side** icon in the Markdown Editor Title Bar.
 - Keyboard shortcut (coexists with built-in Markdown preview): `Cmd+K M` (macOS) / `Ctrl+K M` (Windows/Linux).
 - Command Palette:
-  - `MarkDeck: Open Preview to the Side`
-  - `MarkDeck: Open Preview`
-  - `MarkDeck: Toggle Pin / Lock Preview`
-  - `MarkDeck: Toggle Table of Contents`
-  - `MarkDeck: Export Self-Contained HTML`
-  - `MarkDeck: Open in Browser (Print / PDF)`
-  - `MarkDeck: Copy Rendered HTML`
+  - `MDDeck: Open Preview to the Side`
+  - `MDDeck: Open Preview`
+  - `MDDeck: Toggle Pin / Lock Preview`
+  - `MDDeck: Toggle Table of Contents`
+  - `MDDeck: Export Self-Contained HTML`
+  - `MDDeck: Open in Browser (Print / PDF)`
+  - `MDDeck: Copy Rendered HTML`
 
 ## Security Model
 
 - Strict Webview Content Security Policy with per-session cryptographic nonces and `localResourceRoots`.
 - Double-layer HTML sanitization (Host sanitizer + Webview `DOMPurify`) blocking `<script>`, inline `on*` handlers, and `javascript:` URLs.
-- Remote HTTPS images are allowed by default (`markdeck.allowRemoteImages`) and can be disabled for strict offline mode.
-- Sandboxed `<iframe>` embeds are permitted **only** for hostnames listed in `markdeck.trustedIframeHosts` **and** when the VS Code workspace is trusted.
+- Remote HTTPS images are allowed by default (`mddeck.allowRemoteImages`) and can be disabled for strict offline mode.
+- Sandboxed `<iframe>` embeds are permitted **only** for hostnames listed in `mddeck.trustedIframeHosts` **and** when the VS Code workspace is trusted.
 
 ## Settings
 
 | Setting | Default | Description |
 |---|---|---|
-| `markdeck.theme` | `native` | Reading theme preset (`native`, `github`, `editorial`). |
-| `markdeck.readingWidth` | `normal` | Column width (`normal` or `wide`). |
-| `markdeck.scrollSync` | `true` | Bidirectional scroll synchronization with the Markdown editor. |
-| `markdeck.autoOpen` | `false` | Automatically open MarkDeck beside newly opened Markdown files. |
-| `markdeck.showHeader` | `true` | Display the minimalist 1px top toolbar. |
-| `markdeck.allowRemoteImages` | `true` | Allow remote HTTPS images in Markdown. |
-| `markdeck.trustedIframeHosts` | YouTube, Vimeo, CodePen, Figma, Loom, CodeSandbox | Host allowlist for sandboxed `<iframe>` embeds in trusted workspaces. |
-| `markdeck.customCss` | `""` | Inline custom CSS injected into the preview and exported HTML. |
-| `markdeck.customCssPath` | `""` | Path to a custom CSS file (workspace-relative or absolute). |
+| `mddeck.theme` | `native` | Reading theme preset (`native`, `github`, `editorial`). |
+| `mddeck.readingWidth` | `normal` | Column width (`normal` or `wide`). |
+| `mddeck.scrollSync` | `true` | Bidirectional scroll synchronization with the Markdown editor. |
+| `mddeck.autoOpen` | `false` | Automatically open MDDeck beside newly opened Markdown files. |
+| `mddeck.showHeader` | `true` | Display the minimalist 1px top toolbar. |
+| `mddeck.allowRemoteImages` | `true` | Allow remote HTTPS images in Markdown. |
+| `mddeck.trustedIframeHosts` | YouTube, Vimeo, CodePen, Figma, Loom, CodeSandbox | Host allowlist for sandboxed `<iframe>` embeds in trusted workspaces. |
+| `mddeck.customCss` | `""` | Inline custom CSS injected into the preview and exported HTML. |
+| `mddeck.customCssPath` | `""` | Path to a custom CSS file (workspace-relative or absolute). |
 
 ## License
 

@@ -2,8 +2,8 @@ import type * as vscode from 'vscode';
 import { normalizeFontSize, normalizeTheme, normalizeWidth } from '../config';
 import type { ReadingWidth, ThemePreset } from '../types';
 
-const GLOBAL_PREFS_KEY = 'markdeck.globalPrefs.v1';
-const FILE_STATE_MAP_KEY = 'markdeck.fileStateMap.v1';
+const GLOBAL_PREFS_KEY = 'mddeck.globalPrefs.v1';
+const FILE_STATE_MAP_KEY = 'mddeck.fileStateMap.v1';
 const MAX_FILE_ENTRIES = 100;
 
 export interface GlobalReaderPrefs {
@@ -25,7 +25,7 @@ type FileStateMap = Record<string, FileViewState>;
  * - Global (globalState): theme preset, reading width, font size.
  * - Per-file (workspaceState, LRU capped at 100 URIs): TOC open/closed, scroll position.
  */
-export class MarkDeckStateStore {
+export class MDDeckStateStore {
   constructor(
     private readonly globalState: vscode.Memento,
     private readonly workspaceState: vscode.Memento

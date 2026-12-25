@@ -1,6 +1,6 @@
 {
-  "name": "markdeck",
-  "displayName": "MarkDeck — Markdown & Mermaid Preview",
+  "name": "mddeck",
+  "displayName": "MDDeck — Markdown & Mermaid Preview",
   "description": "High-craft Markdown preview for VS Code with offline Mermaid diagrams (Lightbox Zoom/Pan + SVG/PNG export), KaTeX math, GFM Alerts, Frontmatter cards, Highlight.js code blocks, Collapsible TOC, Bidirectional Scroll Sync, and Self-Contained HTML export.",
   "version": "0.2.0",
   "publisher": "pornput-s",
@@ -12,7 +12,7 @@
     "color": "#0e1726",
     "theme": "dark"
   },
-  "homepage": "https://github.com/ChuBu0012/vscode-extension/tree/main/extensions/markdeck#readme",
+  "homepage": "https://github.com/ChuBu0012/vscode-extension/tree/main/extensions/mddeck#readme",
   "bugs": {
     "url": "https://github.com/ChuBu0012/vscode-extension/issues"
   },
@@ -54,186 +54,186 @@
   "contributes": {
     "commands": [
       {
-        "command": "markdeck.openPreviewToSide",
+        "command": "mddeck.openPreviewToSide",
         "title": "Open Preview to the Side",
-        "category": "MarkDeck",
+        "category": "MDDeck",
         "icon": {
           "light": "resources/preview-light.svg",
           "dark": "resources/preview-dark.svg"
         }
       },
       {
-        "command": "markdeck.openPreview",
+        "command": "mddeck.openPreview",
         "title": "Open Preview in New Tab",
-        "category": "MarkDeck",
+        "category": "MDDeck",
         "icon": {
           "light": "resources/preview-light.svg",
           "dark": "resources/preview-dark.svg"
         }
       },
       {
-        "command": "markdeck.togglePin",
+        "command": "mddeck.togglePin",
         "title": "Toggle Pin / Lock Preview",
-        "category": "MarkDeck",
+        "category": "MDDeck",
         "icon": "$(pin)"
       },
       {
-        "command": "markdeck.toggleToc",
+        "command": "mddeck.toggleToc",
         "title": "Toggle Table of Contents",
-        "category": "MarkDeck",
+        "category": "MDDeck",
         "icon": "$(list-tree)"
       },
       {
-        "command": "markdeck.exportHtml",
+        "command": "mddeck.exportHtml",
         "title": "Export Self-Contained HTML",
-        "category": "MarkDeck",
+        "category": "MDDeck",
         "icon": "$(export)"
       },
       {
-        "command": "markdeck.openInBrowser",
+        "command": "mddeck.openInBrowser",
         "title": "Open in Browser (Print / PDF)",
-        "category": "MarkDeck",
+        "category": "MDDeck",
         "icon": "$(globe)"
       },
       {
-        "command": "markdeck.copyHtml",
+        "command": "mddeck.copyHtml",
         "title": "Copy Rendered HTML",
-        "category": "MarkDeck",
+        "category": "MDDeck",
         "icon": "$(copy)"
       }
     ],
     "menus": {
       "editor/title": [
         {
-          "command": "markdeck.openPreviewToSide",
-          "when": "editorLangId == markdown && !config.markdeck.openInNewTab",
+          "command": "mddeck.openPreviewToSide",
+          "when": "editorLangId == markdown && !config.mddeck.openInNewTab",
           "group": "navigation@1"
         },
         {
-          "command": "markdeck.openPreview",
-          "when": "editorLangId == markdown && config.markdeck.openInNewTab",
+          "command": "mddeck.openPreview",
+          "when": "editorLangId == markdown && config.mddeck.openInNewTab",
           "group": "navigation@1"
         },
         {
-          "command": "markdeck.openPreview",
-          "when": "editorLangId == markdown && !config.markdeck.openInNewTab",
-          "group": "1_markdeck@1"
+          "command": "mddeck.openPreview",
+          "when": "editorLangId == markdown && !config.mddeck.openInNewTab",
+          "group": "1_mddeck@1"
         },
         {
-          "command": "markdeck.openPreviewToSide",
-          "when": "editorLangId == markdown && config.markdeck.openInNewTab",
-          "group": "1_markdeck@1"
+          "command": "mddeck.openPreviewToSide",
+          "when": "editorLangId == markdown && config.mddeck.openInNewTab",
+          "group": "1_mddeck@1"
         }
       ],
       "editor/context": [
         {
-          "command": "markdeck.openPreviewToSide",
+          "command": "mddeck.openPreviewToSide",
           "when": "editorLangId == markdown",
           "group": "navigation@1"
         },
         {
-          "command": "markdeck.openPreview",
+          "command": "mddeck.openPreview",
           "when": "editorLangId == markdown",
           "group": "navigation@2"
         }
       ],
       "editor/title/context": [
         {
-          "command": "markdeck.openPreviewToSide",
+          "command": "mddeck.openPreviewToSide",
           "when": "resourceLangId == markdown",
           "group": "navigation@1"
         },
         {
-          "command": "markdeck.openPreview",
+          "command": "mddeck.openPreview",
           "when": "resourceLangId == markdown",
           "group": "navigation@2"
         }
       ],
       "explorer/context": [
         {
-          "command": "markdeck.openPreviewToSide",
+          "command": "mddeck.openPreviewToSide",
           "when": "resourceExtname == .md || resourceExtname == .markdown || resourceExtname == .mdx",
           "group": "navigation@1"
         },
         {
-          "command": "markdeck.openPreview",
+          "command": "mddeck.openPreview",
           "when": "resourceExtname == .md || resourceExtname == .markdown || resourceExtname == .mdx",
           "group": "navigation@2"
         }
       ],
       "commandPalette": [
         {
-          "command": "markdeck.openPreviewToSide",
+          "command": "mddeck.openPreviewToSide",
           "when": "editorLangId == markdown"
         },
         {
-          "command": "markdeck.openPreview",
+          "command": "mddeck.openPreview",
           "when": "editorLangId == markdown"
         }
       ]
     },
     "keybindings": [
       {
-        "command": "markdeck.openPreviewToSide",
+        "command": "mddeck.openPreviewToSide",
         "key": "ctrl+k m",
         "mac": "cmd+k m",
         "when": "editorLangId == markdown"
       },
       {
-        "command": "markdeck.openPreview",
+        "command": "mddeck.openPreview",
         "key": "ctrl+k shift+m",
         "mac": "cmd+k shift+m",
         "when": "editorLangId == markdown"
       }
     ],
     "configuration": {
-      "title": "MarkDeck",
+      "title": "MDDeck",
       "properties": {
-        "markdeck.theme": {
+        "mddeck.theme": {
           "type": "string",
           "enum": ["native", "github", "editorial"],
           "default": "native",
           "description": "Visual reading theme preset for the Markdown preview."
         },
-        "markdeck.readingWidth": {
+        "mddeck.readingWidth": {
           "type": "string",
           "enum": ["normal", "wide"],
           "default": "normal",
           "description": "Content column width in the preview ('normal' for comfortable reading, 'wide' for wide tables and diagrams)."
         },
-        "markdeck.fontSize": {
+        "mddeck.fontSize": {
           "type": "number",
           "default": 15.5,
           "minimum": 12,
           "maximum": 22,
-          "description": "Base body font size in pixels for the MarkDeck preview and exported HTML (12–22)."
+          "description": "Base body font size in pixels for the MDDeck preview and exported HTML (12–22)."
         },
-        "markdeck.scrollSync": {
+        "mddeck.scrollSync": {
           "type": "boolean",
           "default": true,
           "description": "Enable bidirectional scroll synchronization between the Markdown editor and the preview."
         },
-        "markdeck.openInNewTab": {
+        "mddeck.openInNewTab": {
           "type": "boolean",
           "default": false,
-          "description": "Open MarkDeck preview in a new tab in the current editor group instead of splitting to the side when clicking the Editor Title Bar button."
+          "description": "Open MDDeck preview in a new tab in the current editor group instead of splitting to the side when clicking the Editor Title Bar button."
         },
-        "markdeck.autoOpen": {
+        "mddeck.autoOpen": {
           "type": "boolean",
           "default": false,
-          "description": "Automatically open MarkDeck preview to the side when opening a Markdown file."
+          "description": "Automatically open MDDeck preview to the side when opening a Markdown file."
         },
-        "markdeck.showHeader": {
+        "mddeck.showHeader": {
           "type": "boolean",
           "default": true,
           "description": "Show the minimalist 1px header toolbar at the top of the preview."
         },
-        "markdeck.allowRemoteImages": {
+        "mddeck.allowRemoteImages": {
           "type": "boolean",
           "default": true,
           "description": "Allow loading remote HTTPS images in the preview (e.g., README badges and screenshots)."
         },
-        "markdeck.trustedIframeHosts": {
+        "mddeck.trustedIframeHosts": {
           "type": "array",
           "items": {
             "type": "string"
@@ -251,12 +251,12 @@
           ],
           "description": "Hostnames allowed for sandboxed <iframe> embeds when the VS Code workspace is trusted."
         },
-        "markdeck.customCss": {
+        "mddeck.customCss": {
           "type": "string",
           "default": "",
-          "description": "Optional inline custom CSS rules injected into the MarkDeck preview and exported HTML."
+          "description": "Optional inline custom CSS rules injected into the MDDeck preview and exported HTML."
         },
-        "markdeck.customCssPath": {
+        "mddeck.customCssPath": {
           "type": "string",
           "default": "",
           "description": "Optional path (relative to workspace or absolute) to a custom CSS stylesheet."

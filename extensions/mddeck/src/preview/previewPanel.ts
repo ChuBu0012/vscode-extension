@@ -1,26 +1,26 @@
 import * as fs from 'fs';
 import * as path from 'path';
 import * as vscode from 'vscode';
-import { getColorThemeKind, getMarkDeckConfig, normalizeFontSize } from '../config';
+import { getColorThemeKind, getMDDeckConfig, normalizeFontSize } from '../config';
 import { buildSelfContainedHtml, writeTempPrintHtml } from '../export/htmlExporter';
 import { renderMarkdown } from '../markdown/renderer';
 import { buildWebviewCsp, createNonce } from '../markdown/security';
 import { toggleTaskLine } from '../markdown/taskListPlugin';
-import type { MarkDeckStateStore } from '../storage/stateStore';
+import type { MDDeckStateStore } from '../storage/stateStore';
 import type {
   HostToWebviewMessage,
-  MarkDeckConfig,
+  MDDeckConfig,
   ReadingWidth,
   ThemePreset,
   WebviewToHostMessage,
 } from '../types';
 
 export interface PreviewPanelCallbacks {
-  onDidDispose: (panel: MarkDeckPreviewPanel) => void;
-  onPinStateChanged: (panel: MarkDeckPreviewPanel, pinned: boolean) => void;
+  onDidDispose: (panel: MDDeckPreviewPanel) => void;
+  onPinStateChanged: (panel: MDDeckPreviewPanel, pinned: boolean) => void;
 }
 
-export class MarkDeckPreviewPanel implements vscode.Disposable {
+export class MDDeckPreviewPanel implements vscode.Disposable {
   public readonly panel: vscode.WebviewPanel;
   private document: vscode.TextDocument;
   private pinned = false;
@@ -42,11 +42,11 @@ export class MarkDeckPreviewPanel implements vscode.Disposable {
     private readonly extensionUri: vscode.Uri,
     document: vscode.TextDocument,
     viewColumn: vscode.ViewColumn,
-    private readonly stateStore: MarkDeckStateStore,
+    private readonly stateStore: MDDeckStateStore,
     private readonly callbacks: PreviewPanelCallbacks
   ) {
     this.document = document;
-    const cfg = getMarkDeckConfig();
+    const cfg = getMDDeckConfig();
     const globalPrefs = this.stateStore.getGlobalPrefs();
     this.scrollSync = cfg.scrollSync;
     this.theme = globalPrefs.theme ?? cfg.theme;
@@ -55,7 +55,7 @@ export class MarkDeckPreviewPanel implements vscode.Disposable {
 
     const preserveFocus = viewColumn === vscode.ViewColumn.Beside;
     this.panel = vscode.window.createWebviewPanel(
-      'markdeck.preview',
+      'mddeck.preview',
       this.formatTitle(document),
       { viewColumn, preserveFocus },
       {
@@ -121,7 +121,7 @@ export class MarkDeckPreviewPanel implements vscode.Disposable {
     if (!this.webviewReady) {
       return;
     }
-    const cfg = getMarkDeckConfig();
+    const cfg = getMDDeckConfig();
     const docDir = path.dirname(this.document.uri.fsPath);
     const result = renderMarkdown(this.document.getText(), {
       isWorkspaceTrusted: vscode.workspace.isTrusted,
@@ -192,7 +192,7 @@ export class MarkDeckPreviewPanel implements vscode.Disposable {
   }
 
   public handleEnvironmentChanged(rebuildShell: boolean): void {
-    const cfg = getMarkDeckConfig();
+    const cfg = getMDDeckConfig();
     if (rebuildShell) {
       this.webviewReady = false;
       this.panel.webview.html = this.buildWebviewShell(cfg);
@@ -263,7 +263,7 @@ export class MarkDeckPreviewPanel implements vscode.Disposable {
     }
   }
 
-  private loadCustomCss(cfg: MarkDeckConfig): string {
+  private loadCustomCss(cfg: MDDeckConfig): string {
     const chunks: string[] = [];
     if (cfg.customCssPath) {
       try {
@@ -434,7 +434,7 @@ export class MarkDeckPreviewPanel implements vscode.Disposable {
     const docDir = path.dirname(this.document.uri.fsPath);
     const targetPath = path.isAbsolute(rawPath) ? rawPath : path.resolve(docDir, decodeURIComponent(rawPath));
     if (!fs.existsSync(targetPath)) {
-      vscode.window.setStatusBarMessage(`MarkDeck: File not found (${rawPath})`, 3000);
+      vscode.window.setStatusBarMessage(`MDDeck: File not found (${rawPath})`, 3000);
       return;
     }
 
@@ -452,13 +452,13 @@ export class MarkDeckPreviewPanel implements vscode.Disposable {
     articleHtml: string
   ): Promise<void> {
     this.pendingExports.delete(requestId);
-    const cfg = getMarkDeckConfig();
+    const cfg = getMDDeckConfig();
     const fileName = path.basename(this.document.uri.fsPath || this.document.fileName);
     const distDir = path.join(this.extensionUri.fsPath, 'dist');
 
     if (mode === 'copyHtml') {
       await vscode.env.clipboard.writeText(articleHtml);
-      vscode.window.setStatusBarMessage('MarkDeck: Rendered HTML copied to clipboard', 2500);
+      vscode.window.setStatusBarMessage('MDDeck: Rendered HTML copied to clipboard', 2500);
       return;
     }
 
@@ -477,7 +477,7 @@ export class MarkDeckPreviewPanel implements vscode.Disposable {
     if (mode === 'openBrowser') {
       const tmpPath = writeTempPrintHtml(fileName, fullHtml);
       await vscode.env.openExternal(vscode.Uri.file(tmpPath));
-      vscode.window.setStatusBarMessage('MarkDeck: Opened print-ready HTML in browser', 3000);
+      vscode.window.setStatusBarMessage('MDDeck: Opened print-ready HTML in browser', 3000);
       return;
     }
 
@@ -496,7 +496,7 @@ export class MarkDeckPreviewPanel implements vscode.Disposable {
       return;
     }
     fs.writeFileSync(saveUri.fsPath, fullHtml, 'utf8');
-    vscode.window.setStatusBarMessage(`MarkDeck: Exported ${path.basename(saveUri.fsPath)}`, 3000);
+    vscode.window.setStatusBarMessage(`MDDeck: Exported ${path.basename(saveUri.fsPath)}`, 3000);
   }
 
   private async handleSavePng(dataUrl: string, suggestedName: string): Promise<void> {
@@ -517,10 +517,10 @@ export class MarkDeckPreviewPanel implements vscode.Disposable {
     }
     const buffer = Buffer.from(dataUrl.slice(prefix.length), 'base64');
     fs.writeFileSync(saveUri.fsPath, buffer);
-    vscode.window.setStatusBarMessage(`MarkDeck: Saved ${path.basename(saveUri.fsPath)}`, 3000);
+    vscode.window.setStatusBarMessage(`MDDeck: Saved ${path.basename(saveUri.fsPath)}`, 3000);
   }
 
-  private buildWebviewShell(cfg: MarkDeckConfig): string {
+  private buildWebviewShell(cfg: MDDeckConfig): string {
     const webview = this.panel.webview;
     const nonce = createNonce();
     const csp = buildWebviewCsp({
@@ -550,10 +550,10 @@ export class MarkDeckPreviewPanel implements vscode.Disposable {
   <meta charset="UTF-8">
   <meta http-equiv="Content-Security-Policy" content="${csp}">
   <meta name="viewport" content="width=device-width, initial-scale=1.0">
-  <title>MarkDeck Preview</title>
+  <title>MDDeck Preview</title>
   <link rel="stylesheet" href="${katexCssUri}">
   <link rel="stylesheet" href="${styleUri}">
-  <style id="markdeckCustomCss"></style>
+  <style id="mddeckCustomCss"></style>
 </head>
 <body data-theme-preset="${this.theme}" data-reading-width="${this.readingWidth}" data-color-kind="${getColorThemeKind()}" style="--md-body-size: ${this.fontSize}px;">
   <div id="app" class="md-app">

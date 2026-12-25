@@ -1,9 +1,9 @@
-name: Release MarkDeck
+name: Release MDDeck
 
 on:
   push:
     tags:
-      - "markdeck-v*"
+      - "mddeck-v*"
   workflow_dispatch:
 
 jobs:
@@ -25,7 +25,7 @@ jobs:
         run: bun install --frozen-lockfile
 
       - name: Verify types, tests, and package
-        working-directory: extensions/markdeck
+        working-directory: extensions/mddeck
         run: |
           bunx tsc --noEmit
           bunx tsc -p src/ui/webview/tsconfig.json --noEmit
@@ -37,14 +37,14 @@ jobs:
         uses: softprops/action-gh-release@v2
         with:
           generate_release_notes: true
-          files: extensions/markdeck/*.vsix
+          files: extensions/mddeck/*.vsix
 
       - name: Publish to Open VSX
         env:
           OVSX_PAT: ${{ secrets.OVSX_PAT }}
         run: |
           if [ -n "$OVSX_PAT" ]; then
-            bunx ovsx publish extensions/markdeck/*.vsix -p "$OVSX_PAT"
+            bunx ovsx publish extensions/mddeck/*.vsix -p "$OVSX_PAT"
           else
             echo "OVSX_PAT secret not set; skipping Open VSX publish."
           fi
@@ -54,7 +54,7 @@ jobs:
           VSCE_PAT: ${{ secrets.VSCE_PAT }}
         run: |
           if [ -n "$VSCE_PAT" ]; then
-            bunx @vscode/vsce@latest publish --packagePath extensions/markdeck/*.vsix -p "$VSCE_PAT"
+            bunx @vscode/vsce@latest publish --packagePath extensions/mddeck/*.vsix -p "$VSCE_PAT"
           else
-            bunx @vscode/vsce@latest publish --oidc --packagePath extensions/markdeck/*.vsix
+            bunx @vscode/vsce@latest publish --oidc --packagePath extensions/mddeck/*.vsix
           fi

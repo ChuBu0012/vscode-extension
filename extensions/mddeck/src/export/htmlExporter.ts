@@ -104,8 +104,8 @@ html, body {
 }
 
 export function writeTempPrintHtml(fileName: string, html: string): string {
-  const safeBase = fileName.replace(/[^a-zA-Z0-9._-]/g, '_').replace(/\.[^.]+$/, '') || 'markdeck';
-  const outPath = path.join(os.tmpdir(), `markdeck-print-${safeBase}-${Date.now()}.html`);
+  const safeBase = fileName.replace(/[^a-zA-Z0-9._-]/g, '_').replace(/\.[^.]+$/, '') || 'mddeck';
+  const outPath = path.join(os.tmpdir(), `mddeck-print-${safeBase}-${Date.now()}.html`);
   fs.writeFileSync(outPath, html, 'utf8');
   return outPath;
 }

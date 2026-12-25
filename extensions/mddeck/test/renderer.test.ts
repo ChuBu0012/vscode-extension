@@ -223,7 +223,7 @@ describe('Showcase & Self-Contained HTML Export', () => {
     expect(exported).toContain('<!DOCTYPE html>');
     expect(exported).toContain('data-theme-preset="native"');
     expect(exported).toContain('--md-body-size: 17px;');
-    expect(exported).toContain('MarkDeck Feature Showcase');
+    expect(exported).toContain('MDDeck Feature Showcase');
     expect(res.stats.wordCount).toBeGreaterThan(100);
     expect(res.stats.readingTimeMinutes).toBeGreaterThanOrEqual(1);
   });
@@ -232,7 +232,7 @@ describe('Showcase & Self-Contained HTML Export', () => {
 describe('Document stats (Thai + English)', () => {
   it('counts Thai and English words while excluding code, mermaid, and display math', () => {
     const md = [
-      'สวัสดีครับ Hello world from MarkDeck',
+      'สวัสดีครับ Hello world from MDDeck',
       '',
       '```ts',
       'const ignored = 12345;',
@@ -249,7 +249,7 @@ describe('Document stats (Thai + English)', () => {
     ].join('\n');
 
     const stats = computeDocumentStats(md);
-    // Thai ("สวัสดี", "ครับ") + English ("Hello", "world", "from", "MarkDeck")
+    // Thai ("สวัสดี", "ครับ") + English ("Hello", "world", "from", "MDDeck")
     expect(stats.wordCount).toBeGreaterThanOrEqual(5);
     expect(stats.wordCount).toBeLessThanOrEqual(8);
     expect(stats.readingTimeMinutes).toBe(1);
