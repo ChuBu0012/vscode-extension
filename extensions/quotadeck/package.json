@@ -2,7 +2,7 @@
   "name": "quotadeck",
   "displayName": "QuotaDeck — AI Usage & Limit Monitor",
   "description": "AI monitor for Antigravity, Claude Code, Codex, GitHub Copilot, Gemini CLI, OpenRouter, DeepSeek, Cline, Moonshot Kimi, SiliconFlow, and LiteLLM. Track 5-hour & weekly rate limits, quota resets, and API credit balances in the VS Code status bar.",
-  "version": "0.6.0",
+  "version": "0.7.0",
   "publisher": "pornput-s",
   "author": {
     "name": "pornput.s"
@@ -64,7 +64,8 @@
   ],
   "main": "./dist/extension.js",
   "activationEvents": [
-    "onStartupFinished"
+    "onStartupFinished",
+    "onWebviewPanel:quotadeck.dashboard"
   ],
   "contributes": {
     "viewsContainers": {
@@ -131,6 +132,18 @@
         "command": "quotadeck.copySummary",
         "title": "Copy Quota Summary",
         "category": "QuotaDeck"
+      },
+      {
+        "command": "quotadeck.quickStatus",
+        "title": "Quick Status (Best Available)",
+        "category": "QuotaDeck",
+        "icon": "$(list-ordered)"
+      },
+      {
+        "command": "quotadeck.exportHistory",
+        "title": "Export Usage History (CSV / JSON)",
+        "category": "QuotaDeck",
+        "icon": "$(export)"
       }
     ],
     "configuration": {
@@ -175,6 +188,17 @@
           "type": "boolean",
           "default": true,
           "description": "Show a Weekly warning indicator (· W%) and warning highlight in the Status Bar when Weekly quota drops at or below lowThresholdPct, even if 5-hour quota is still high."
+        },
+        "quotadeck.statusBarClickAction": {
+          "type": "string",
+          "enum": ["openDashboard", "quickPick", "openSidebar"],
+          "default": "openDashboard",
+          "description": "Action triggered when clicking the QuotaDeck Status Bar item."
+        },
+        "quotadeck.notifyOnReset": {
+          "type": "boolean",
+          "default": false,
+          "description": "Optionally show an information notification when a depleted (0%) AI provider resets back to available (Status Bar still signals resets calmly when disabled)."
         },
         "quotadeck.groqProbeModel": {
           "type": "string",

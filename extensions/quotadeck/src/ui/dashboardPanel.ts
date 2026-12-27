@@ -1,5 +1,6 @@
 import * as crypto from 'crypto';
 import * as vscode from 'vscode';
+import { computeCreditsRollup } from '../intelligence';
 import { computeDualWindowPacing, computePoolPacing } from '../pacing';
 import { PollStatusInfo } from '../pollingPolicy';
 import { formatResetCountdown, parseAgyResetTimestamp } from '../timeFormat';
@@ -29,12 +30,17 @@ export function isAllowedExternalUrl(rawUrl: string): boolean {
 
 export interface DashboardCallbacks {
   onRefresh: () => Promise<void>;
+  onRefreshProvider?: (providerId: string) => Promise<string | void>;
   onClearHistory: () => Promise<void>;
   onUpdateConfig?: (key: DashboardConfigKey, value: unknown) => Promise<void>;
   onConnectProvider?: (providerId?: string) => Promise<string | void>;
   onDisconnectProvider?: (providerId: string) => Promise<void>;
   onRemoveCustomProvider?: (providerId: string) => Promise<void>;
+  onSetBudgetCap?: (providerId: string) => Promise<string | void>;
+  onEditCustomProvider?: (providerId: string) => Promise<string | void>;
+  onTestCustomProvider?: (providerId: string) => Promise<string | void>;
   onCopySummary?: () => Promise<string | void>;
+  onExportHistory?: () => Promise<string | void>;
 }
 
 export function buildDashboardStatePayload(
@@ -94,6 +100,7 @@ export function buildDashboardStatePayload(
     history,
     config,
     pollStatus,
+    creditsRollup: computeCreditsRollup(snapshots),
     summary: {
       liveCount: liveProviders.length,
       totalCount: snapshots.length,
@@ -145,7 +152,7 @@ export class DashboardPanel implements vscode.Disposable {
       ? [vscode.Uri.joinPath(this.extensionUri, 'dist')]
       : [];
 
-    this.panel = vscode.window.createWebviewPanel(
+    const created = vscode.window.createWebviewPanel(
       'quotadeck.dashboard',
       'QuotaDeck',
       vscode.ViewColumn.One,
@@ -155,6 +162,35 @@ export class DashboardPanel implements vscode.Disposable {
       }
     );
 
+    this.attachPanel(created);
+  }
+
+  restore(
+    existingPanel: vscode.WebviewPanel,
+    snapshots: ProviderSnapshot[],
+    history: HistoryPoint[],
+    config: MonitorConfig,
+    pollStatus?: PollStatusInfo
+  ): void {
+    this.latestSnapshots = snapshots;
+    this.latestHistory = history;
+    this.latestConfig = config;
+    if (pollStatus) {
+      this.latestPollStatus = pollStatus;
+    }
+    this.disposePanelResources();
+    const localResourceRoots = this.extensionUri
+      ? [vscode.Uri.joinPath(this.extensionUri, 'dist')]
+      : [];
+    existingPanel.webview.options = {
+      enableScripts: true,
+      localResourceRoots,
+    };
+    this.attachPanel(existingPanel);
+  }
+
+  private attachPanel(targetPanel: vscode.WebviewPanel): void {
+    this.panel = targetPanel;
     if (this.extensionUri) {
       this.panel.iconPath = vscode.Uri.joinPath(this.extensionUri, 'resources', 'icon.png');
     }
@@ -170,6 +206,15 @@ export class DashboardPanel implements vscode.Disposable {
         const message = msg as Record<string, unknown>;
         if (message.command === 'refresh') {
           await this.callbacks.onRefresh();
+        } else if (message.command === 'refreshProvider') {
+          let notice: string | void = undefined;
+          try {
+            if (typeof message.providerId === 'string' && this.callbacks.onRefreshProvider) {
+              notice = await this.callbacks.onRefreshProvider(message.providerId);
+            }
+          } finally {
+            this.postActionDone(typeof notice === 'string' ? notice : undefined);
+          }
         } else if (message.command === 'clearHistory') {
           await this.callbacks.onClearHistory();
         } else if (message.command === 'updateConfig') {
@@ -211,11 +256,47 @@ export class DashboardPanel implements vscode.Disposable {
           } finally {
             this.postActionDone();
           }
+        } else if (message.command === 'setBudgetCap') {
+          let notice: string | void = undefined;
+          try {
+            if (typeof message.providerId === 'string' && this.callbacks.onSetBudgetCap) {
+              notice = await this.callbacks.onSetBudgetCap(message.providerId);
+            }
+          } finally {
+            this.postActionDone(typeof notice === 'string' ? notice : undefined);
+          }
+        } else if (message.command === 'editCustomProvider') {
+          let notice: string | void = undefined;
+          try {
+            if (typeof message.providerId === 'string' && this.callbacks.onEditCustomProvider) {
+              notice = await this.callbacks.onEditCustomProvider(message.providerId);
+            }
+          } finally {
+            this.postActionDone(typeof notice === 'string' ? notice : undefined);
+          }
+        } else if (message.command === 'testCustomProvider') {
+          let notice: string | void = undefined;
+          try {
+            if (typeof message.providerId === 'string' && this.callbacks.onTestCustomProvider) {
+              notice = await this.callbacks.onTestCustomProvider(message.providerId);
+            }
+          } finally {
+            this.postActionDone(typeof notice === 'string' ? notice : undefined);
+          }
         } else if (message.command === 'copySummary') {
           let notice: string | void = undefined;
           try {
             if (this.callbacks.onCopySummary) {
               notice = await this.callbacks.onCopySummary();
+            }
+          } finally {
+            this.postActionDone(typeof notice === 'string' ? notice : undefined);
+          }
+        } else if (message.command === 'exportHistory') {
+          let notice: string | void = undefined;
+          try {
+            if (this.callbacks.onExportHistory) {
+              notice = await this.callbacks.onExportHistory();
             }
           } finally {
             this.postActionDone(typeof notice === 'string' ? notice : undefined);
@@ -415,6 +496,8 @@ export class DashboardPanel implements vscode.Disposable {
       </div>
     </div>
 
+    <div class="credits-rollup" id="creditsRollup" hidden></div>
+
     <div class="filter-strip">
       <div class="provider-filter-tabs" id="providerFilterTabs"></div>
       <button type="button" class="btn-ghost" id="toggleAllProvidersBtn" title="Collapse or expand all provider sections">Collapse All</button>
@@ -430,6 +513,7 @@ export class DashboardPanel implements vscode.Disposable {
         </div>
         <div class="section-actions">
           <button type="button" class="btn-ghost" id="copySummaryBtn" title="Copy sanitized quota snapshot to clipboard">Copy Summary</button>
+          <button type="button" class="btn-ghost" id="exportHistoryBtn" title="Export usage history to CSV or JSON">Export</button>
           <button type="button" class="btn-ghost" id="clearHistoryBtn">Clear</button>
           <button type="button" class="btn-ghost btn-icon-only" id="historyToggleBtn" aria-expanded="true" aria-label="Collapse Usage History" title="Collapse Usage History">
             <svg class="chevron-icon" viewBox="0 0 16 16" fill="none" stroke="currentColor" stroke-width="1.6" aria-hidden="true">

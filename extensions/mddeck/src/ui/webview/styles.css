@@ -1112,6 +1112,22 @@ body[data-color-kind="light"] .hljs-name {
   height: auto;
 }
 
+/* Improve Mermaid Gantt contrast in Dark & High-Contrast themes */
+body[data-color-kind="dark"] .md-mermaid-stage svg .taskTextOutsideLeft,
+body[data-color-kind="dark"] .md-mermaid-stage svg .taskTextOutsideRight,
+body[data-color-kind="high-contrast"] .md-mermaid-stage svg .taskTextOutsideLeft,
+body[data-color-kind="high-contrast"] .md-mermaid-stage svg .taskTextOutsideRight,
+body[data-color-kind="dark"] .md-lightbox-canvas svg .taskTextOutsideLeft,
+body[data-color-kind="dark"] .md-lightbox-canvas svg .taskTextOutsideRight {
+  fill: #e2e8f0 !important;
+}
+
+body[data-color-kind="dark"] .md-mermaid-stage svg .grid .tick text,
+body[data-color-kind="high-contrast"] .md-mermaid-stage svg .grid .tick text,
+body[data-color-kind="dark"] .md-lightbox-canvas svg .grid .tick text {
+  fill: #cbd5e1 !important;
+}
+
 .md-mermaid-loading {
   font-size: 12px;
   color: var(--md-text-muted);

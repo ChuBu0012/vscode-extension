@@ -47,9 +47,9 @@ describe('presetCatalog & header/template custom runner', () => {
   });
 
   it('extracts percentage from HTTP response headers with limit header normalization', async () => {
-    const secrets = makeSecretStore({ 'quotadeck.secret.groq': 'gsk_test_123' });
-    const groqPreset = findPresetTemplate('groq-headers')!;
-    const cfg = groqPreset.buildConfig({});
+    const secrets = makeSecretStore({ 'quotadeck.secret.mistral': 'ms_test_123' });
+    const mistralPreset = findPresetTemplate('mistral-headers')!;
+    const cfg = mistralPreset.buildConfig({});
 
     const snap = await fetchCustomProviderSnapshot(cfg, {
       secretStore: secrets,
@@ -68,6 +68,7 @@ describe('presetCatalog & header/template custom runner', () => {
     expect(snap.status).toBe('live');
     expect(snap.pools[0].remainingPct).toBe(75);
     expect(Number.isFinite(Date.parse(snap.pools[0].fiveHourReset!))).toBe(true);
+    expect(findPresetTemplate('groq-headers')).toBeUndefined();
   });
 
   it('builds valid configs for all presets in PRESET_CATALOG', () => {

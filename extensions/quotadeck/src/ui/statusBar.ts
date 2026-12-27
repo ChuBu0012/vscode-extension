@@ -39,6 +39,14 @@ export class StatusBarController implements vscode.Disposable {
   }
 
   update(snapshots: ProviderSnapshot[], config?: MonitorConfig): void {
+    const clickAction = config?.statusBarClickAction ?? 'openDashboard';
+    this.item.command =
+      clickAction === 'quickPick'
+        ? 'quotadeck.quickStatus'
+        : clickAction === 'openSidebar'
+          ? 'quotadeck.sidebarView.focus'
+          : 'quotadeck.openDashboard';
+
     const mode: QuotaDisplayMode = config?.displayMode ?? 'remaining';
     const isUsed = mode === 'used';
     const unit = isUsed ? 'used' : 'left';
@@ -114,7 +122,7 @@ export class StatusBarController implements vscode.Disposable {
 
     const md = new vscode.MarkdownString(undefined, true);
     md.isTrusted = {
-      enabledCommands: ['quotadeck.openDashboard', 'quotadeck.refresh'],
+      enabledCommands: ['quotadeck.openDashboard', 'quotadeck.refresh', 'quotadeck.quickStatus'],
     };
 
     const appendPoolSection = (title: string, pool: ModelPoolSnapshot) => {
@@ -163,7 +171,7 @@ export class StatusBarController implements vscode.Disposable {
     }
 
     md.appendMarkdown(
-      '---\n[$(refresh) Refresh](command:quotadeck.refresh) &nbsp;&nbsp; [$(graph) Open Dashboard](command:quotadeck.openDashboard)'
+      '---\n[$(refresh) Refresh](command:quotadeck.refresh) &nbsp;&nbsp; [$(list-ordered) Quick Status](command:quotadeck.quickStatus) &nbsp;&nbsp; [$(graph) Dashboard](command:quotadeck.openDashboard)'
     );
     this.item.tooltip = md;
   }

@@ -51,6 +51,15 @@ export class SidebarViewProvider implements vscode.WebviewViewProvider, vscode.D
         const message = msg as Record<string, unknown>;
         if (message.command === 'refresh') {
           await this.callbacks.onRefresh();
+        } else if (message.command === 'refreshProvider') {
+          let notice: string | void = undefined;
+          try {
+            if (typeof message.providerId === 'string' && this.callbacks.onRefreshProvider) {
+              notice = await this.callbacks.onRefreshProvider(message.providerId);
+            }
+          } finally {
+            this.postActionDone(typeof notice === 'string' ? notice : undefined);
+          }
         } else if (message.command === 'openDashboard') {
           await this.callbacks.onOpenDashboard();
         } else if (message.command === 'updateConfig') {
@@ -91,6 +100,33 @@ export class SidebarViewProvider implements vscode.WebviewViewProvider, vscode.D
             }
           } finally {
             this.postActionDone();
+          }
+        } else if (message.command === 'setBudgetCap') {
+          let notice: string | void = undefined;
+          try {
+            if (typeof message.providerId === 'string' && this.callbacks.onSetBudgetCap) {
+              notice = await this.callbacks.onSetBudgetCap(message.providerId);
+            }
+          } finally {
+            this.postActionDone(typeof notice === 'string' ? notice : undefined);
+          }
+        } else if (message.command === 'editCustomProvider') {
+          let notice: string | void = undefined;
+          try {
+            if (typeof message.providerId === 'string' && this.callbacks.onEditCustomProvider) {
+              notice = await this.callbacks.onEditCustomProvider(message.providerId);
+            }
+          } finally {
+            this.postActionDone(typeof notice === 'string' ? notice : undefined);
+          }
+        } else if (message.command === 'testCustomProvider') {
+          let notice: string | void = undefined;
+          try {
+            if (typeof message.providerId === 'string' && this.callbacks.onTestCustomProvider) {
+              notice = await this.callbacks.onTestCustomProvider(message.providerId);
+            }
+          } finally {
+            this.postActionDone(typeof notice === 'string' ? notice : undefined);
           }
         } else if (message.command === 'openExternal') {
           if (typeof message.url === 'string' && isAllowedExternalUrl(message.url)) {

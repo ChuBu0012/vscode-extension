@@ -55,6 +55,7 @@ export class MermaidRenderer {
       const cachedSvg = this.svgCache.get(cacheKey);
       if (cachedSvg) {
         stage.innerHTML = cachedSvg;
+        this.declutterGanttTicks(stage);
         card.dataset.mermaidStatus = 'ok';
         continue;
       }
@@ -75,6 +76,7 @@ export class MermaidRenderer {
         }
         this.svgCache.set(cacheKey, result.svg);
         stage.innerHTML = result.svg;
+        this.declutterGanttTicks(stage);
         card.dataset.mermaidStatus = 'ok';
       } catch (err) {
         const message = err instanceof Error ? err.message : String(err);
@@ -85,6 +87,46 @@ export class MermaidRenderer {
           `<pre class="md-mermaid-error-msg">${escapeHtml(message)}</pre>` +
           `</div>`;
         card.dataset.mermaidStatus = 'error';
+      }
+    }
+  }
+
+  public declutterAllGanttTicks(container: HTMLElement): void {
+    container.querySelectorAll<HTMLElement>('.md-mermaid-stage').forEach((stage) => {
+      this.declutterGanttTicks(stage);
+    });
+  }
+
+  /**
+   * Prevents overlapping X-axis date labels on Mermaid Gantt charts by hiding
+   * colliding tick `<text>` elements while keeping vertical gridlines intact.
+   */
+  public declutterGanttTicks(stage: HTMLElement): void {
+    const svg = stage.querySelector<SVGSVGElement>('svg');
+    if (!svg) {
+      return;
+    }
+    const tickTexts = Array.from(svg.querySelectorAll<SVGTextElement>('.grid .tick text'));
+    if (tickTexts.length < 2) {
+      return;
+    }
+
+    // Reset visibility first in case of re-evaluation
+    for (const el of tickTexts) {
+      el.style.display = '';
+    }
+
+    const minGapPx = 10;
+    let lastRight = -Infinity;
+    for (const textEl of tickTexts) {
+      const rect = textEl.getBoundingClientRect();
+      if (rect.width === 0) {
+        continue;
+      }
+      if (rect.left < lastRight + minGapPx) {
+        textEl.style.display = 'none';
+      } else {
+        lastRight = rect.right;
       }
     }
   }
@@ -100,7 +142,14 @@ export class MermaidRenderer {
           '-apple-system, BlinkMacSystemFont, "SF Pro Text", "Inter", "Segoe UI", "Thonburi", "Noto Sans Thai", sans-serif',
         flowchart: { useMaxWidth: true, htmlLabels: true },
         sequence: { useMaxWidth: true },
-        gantt: { useMaxWidth: true },
+        gantt: {
+          useMaxWidth: true,
+          axisFormat: '%b %d',
+          barHeight: 24,
+          fontSize: 12,
+          leftPadding: 90,
+          rightPadding: 75,
+        },
       });
       this.lastTheme = themeName;
     }

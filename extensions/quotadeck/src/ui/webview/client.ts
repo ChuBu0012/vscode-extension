@@ -95,9 +95,17 @@ interface PollStatusPayload {
   urgencyReason?: 'drop' | 'low' | 'fast_pace' | 'reset_soon' | null;
 }
 
+interface CreditsRollupPayload {
+  currency: string;
+  totalAmount: number;
+  providerCount: number;
+  formatted: string;
+}
+
 interface DashboardStatePayload {
   snapshots: SnapshotPayload[];
   history: HistoryEntryPayload[];
+  creditsRollup?: CreditsRollupPayload[];
   config: {
     displayMode?: 'remaining' | 'used';
     pollingIntervalSeconds?: number;
@@ -113,7 +121,7 @@ interface DashboardStatePayload {
 }
 
 interface PendingAction {
-  type: 'add' | 'connect' | 'disconnect' | 'remove';
+  type: 'add' | 'connect' | 'disconnect' | 'remove' | 'refresh';
   providerId?: string;
 }
 
@@ -415,6 +423,16 @@ document.getElementById('clearHistoryBtn')?.addEventListener('click', (ev) => {
   vscode.postMessage({ command: 'clearHistory' });
 });
 
+const exportHistoryBtn = document.getElementById('exportHistoryBtn') as HTMLButtonElement | null;
+if (exportHistoryBtn) {
+  exportHistoryBtn.addEventListener('click', (ev) => {
+    if (ev && typeof ev.stopPropagation === 'function') ev.stopPropagation();
+    exportHistoryBtn.disabled = true;
+    setActionNotice('Exporting history...');
+    vscode.postMessage({ command: 'exportHistory' });
+  });
+}
+
 const modeLeftBtn = document.getElementById('modeLeftBtn');
 const modeUsedBtn = document.getElementById('modeUsedBtn');
 const setMode = (mode: 'remaining' | 'used'): void => {
@@ -544,7 +562,14 @@ function renderBars(history: HistoryEntryPayload[]): void {
 
   renderHistoryInsights(filtered, isUsedGlobal, historyWindowFilter);
 
-  const maxBars = currentRange === '24H' ? 12 : 14;
+  const containerWidth = barsEl.clientWidth || (typeof window !== 'undefined' ? window.innerWidth : 640) || 640;
+  const isNarrowChart = containerWidth > 0 && containerWidth < 380;
+  const isMediumChart = containerWidth >= 380 && containerWidth < 520;
+  const maxBars = isNarrowChart
+    ? 8
+    : isMediumChart
+      ? 10
+      : (currentRange === '24H' ? 12 : 14);
   let pts = filtered;
   if (filtered.length > maxBars) {
     const sampled: HistoryEntryPayload[] = [];
@@ -612,7 +637,18 @@ function renderBars(history: HistoryEntryPayload[]): void {
       }
       return '';
     }).filter(Boolean).join(' · ');
-    const showAxisLbl = pts.length <= 8 || idx % 2 === 0 || idx === pts.length - 1;
+    const midIdx = Math.floor((pts.length - 1) / 2);
+    let showAxisLbl = false;
+    if (pts.length <= 3) {
+      showAxisLbl = true;
+    } else if (isNarrowChart) {
+      showAxisLbl = idx === 0 || idx === midIdx || idx === pts.length - 1;
+    } else {
+      const stride = pts.length <= 6 ? 1 : (isMediumChart ? 3 : 2);
+      const isLast = idx === pts.length - 1;
+      const tooCloseToLast = !isLast && (pts.length - 1 - idx) < Math.max(2, stride);
+      showAxisLbl = isLast || (idx % stride === 0 && !tooCloseToLast);
+    }
     const pctDisplay = numericVals.length > 0 ? String(val) : '--';
 
     return '<div class="bar-col" data-idx="' + idx + '" data-pct="' + pctDisplay + '" data-unit="' + unitWord + '" data-time="' + esc(fullTime) + '" data-diff="' + esc(diffLbl) + '" data-detail="' + esc(detail) + '">' +
@@ -767,6 +803,26 @@ function renderAll(): void {
 
   const clearBtn = document.getElementById('clearHistoryBtn') as HTMLButtonElement | null;
   if (clearBtn) clearBtn.disabled = history.length === 0;
+  if (exportHistoryBtn) exportHistoryBtn.disabled = history.length === 0;
+
+  const creditsRollupEl = document.getElementById('creditsRollup');
+  if (creditsRollupEl) {
+    const rollup = Array.isArray(lastPayload.creditsRollup) ? lastPayload.creditsRollup : [];
+    if (rollup.length === 0) {
+      creditsRollupEl.hidden = true;
+      creditsRollupEl.innerHTML = '';
+    } else {
+      const totalProviders = rollup.reduce((sum, r) => sum + r.providerCount, 0);
+      const parts = rollup
+        .map((r) => '<span class="rollup-val">' + esc(r.formatted) + '</span> <span class="rollup-cur">' + esc(r.currency) + '</span>')
+        .join('<span class="rollup-sep">·</span>');
+      creditsRollupEl.innerHTML =
+        '<span class="rollup-label">Credits Balance</span>' +
+        '<span class="rollup-values">' + parts + '</span>' +
+        '<span class="rollup-count">' + totalProviders + (totalProviders === 1 ? ' provider' : ' providers') + '</span>';
+      creditsRollupEl.hidden = false;
+    }
+  }
 
   if (historyProviderSelect) {
     historyProviderSelect.innerHTML = ['<option value="all">All Providers</option>'].concat(
@@ -946,6 +1002,13 @@ function renderAll(): void {
   const isCustomProvider = (id: string): boolean => id.startsWith('custom:');
   const isLocalProvider = (id: string): boolean =>
     id === 'agy' || id === 'claude' || id === 'codex' || id === 'gemini-cli';
+  const isBudgetProvider = (id: string, pools: PoolPayload[]): boolean =>
+    id === 'openrouter' ||
+    id === 'deepseek' ||
+    id === 'cline' ||
+    id === 'moonshot' ||
+    id === 'siliconflow' ||
+    (id.startsWith('custom:') && pools.some((pl) => typeof pl.balanceAmount === 'number'));
 
   const providerScopedRaw = activeProviderFilter === 'all'
     ? visibleSnapshots
@@ -1026,10 +1089,17 @@ function renderAll(): void {
 
     const isBusyDisconnect = Boolean(pendingAction && pendingAction.type === 'disconnect' && pendingAction.providerId === p.id);
     const isBusyRemove = Boolean(pendingAction && pendingAction.type === 'remove' && pendingAction.providerId === p.id);
+    const isBusyRefresh = Boolean(pendingAction && pendingAction.type === 'refresh' && pendingAction.providerId === p.id);
     const isPinned = pinnedProviders.has(p.id);
     const menuItems: string[] = [
+      '<button type="button" class="pr-dropdown-item" data-refresh-provider="' + esc(p.id) + '"' + (isBusyRefresh ? ' disabled' : '') + '>' + (isBusyRefresh ? 'Refreshing...' : 'Refresh') + '</button>',
       '<button type="button" class="pr-dropdown-item" data-pr-pin="' + esc(p.id) + '">' + (isPinned ? 'Unpin' : 'Pin to Top') + '</button>',
     ];
+    if (isBudgetProvider(p.id, p.pools)) {
+      menuItems.push(
+        '<button type="button" class="pr-dropdown-item" data-set-budget="' + esc(p.id) + '">Set Budget Cap</button>'
+      );
+    }
     if (isKeyProvider(p.id)) {
       menuItems.push(
         '<button type="button" class="pr-dropdown-item" data-connect-provider="' + esc(p.id) + '">Update Key</button>'
@@ -1038,6 +1108,12 @@ function renderAll(): void {
         '<button type="button" class="pr-dropdown-item danger" data-disconnect-provider="' + esc(p.id) + '" title="Remove API key from SecretStorage"' + (isBusyDisconnect ? ' disabled' : '') + '>' + (isBusyDisconnect ? 'Disconnecting...' : 'Disconnect') + '</button>'
       );
     } else if (isCustomProvider(p.id)) {
+      menuItems.push(
+        '<button type="button" class="pr-dropdown-item" data-edit-custom="' + esc(p.id) + '">Edit Provider</button>'
+      );
+      menuItems.push(
+        '<button type="button" class="pr-dropdown-item" data-test-custom="' + esc(p.id) + '">Test Endpoint</button>'
+      );
       menuItems.push(
         '<button type="button" class="pr-dropdown-item danger" data-remove-custom="' + esc(p.id) + '" title="Remove custom provider"' + (isBusyRemove ? ' disabled' : '') + '>' + (isBusyRemove ? 'Removing...' : 'Remove') + '</button>'
       );
@@ -1130,6 +1206,51 @@ function renderAll(): void {
         b.setAttribute('aria-expanded', 'false');
       });
     };
+
+    breakdownEl.querySelectorAll('[data-refresh-provider]').forEach((btn) => {
+      btn.addEventListener('click', (ev) => {
+        if (ev && typeof ev.stopPropagation === 'function') ev.stopPropagation();
+        const pid = btn.getAttribute('data-refresh-provider');
+        if (!pid) return;
+        closeAllPrMenus();
+        pendingAction = { type: 'refresh', providerId: pid };
+        setActionNotice('Refreshing ' + pid + '...');
+        vscode.postMessage({ command: 'refreshProvider', providerId: pid });
+      });
+    });
+
+    breakdownEl.querySelectorAll('[data-set-budget]').forEach((btn) => {
+      btn.addEventListener('click', (ev) => {
+        if (ev && typeof ev.stopPropagation === 'function') ev.stopPropagation();
+        const pid = btn.getAttribute('data-set-budget');
+        if (!pid) return;
+        closeAllPrMenus();
+        setActionNotice('Updating budget cap...');
+        vscode.postMessage({ command: 'setBudgetCap', providerId: pid });
+      });
+    });
+
+    breakdownEl.querySelectorAll('[data-edit-custom]').forEach((btn) => {
+      btn.addEventListener('click', (ev) => {
+        if (ev && typeof ev.stopPropagation === 'function') ev.stopPropagation();
+        const pid = btn.getAttribute('data-edit-custom');
+        if (!pid) return;
+        closeAllPrMenus();
+        setActionNotice('Editing custom provider...');
+        vscode.postMessage({ command: 'editCustomProvider', providerId: pid });
+      });
+    });
+
+    breakdownEl.querySelectorAll('[data-test-custom]').forEach((btn) => {
+      btn.addEventListener('click', (ev) => {
+        if (ev && typeof ev.stopPropagation === 'function') ev.stopPropagation();
+        const pid = btn.getAttribute('data-test-custom');
+        if (!pid) return;
+        closeAllPrMenus();
+        setActionNotice('Testing endpoint...');
+        vscode.postMessage({ command: 'testCustomProvider', providerId: pid });
+      });
+    });
 
     breakdownEl.querySelectorAll('[data-pr-pin]').forEach((btn) => {
       btn.addEventListener('click', (ev) => {
@@ -1236,6 +1357,7 @@ window.addEventListener('message', (event: MessageEvent) => {
     pendingAction = null;
     setAddAgentVisual(false);
     if (copySummaryBtn) copySummaryBtn.disabled = false;
+    if (exportHistoryBtn) exportHistoryBtn.disabled = !lastPayload || lastPayload.history.length === 0;
     if (msg.notice) {
       setActionNotice(msg.notice, 5000);
     } else {
@@ -1248,5 +1370,16 @@ window.addEventListener('message', (event: MessageEvent) => {
   lastPayload = msg.payload;
   renderAll();
 });
+
+let resizeBarsTimer: ReturnType<typeof setTimeout> | null = null;
+if (typeof window.addEventListener === 'function') {
+  window.addEventListener('resize', () => {
+    if (resizeBarsTimer) clearTimeout(resizeBarsTimer);
+    resizeBarsTimer = setTimeout(() => {
+      resizeBarsTimer = null;
+      if (lastPayload) renderBars(lastPayload.history);
+    }, 100);
+  });
+}
 
 vscode.postMessage({ command: 'ready' });

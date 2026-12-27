@@ -30,6 +30,10 @@ Build customized, high-utility VS Code extensions for personal use and developer
   2. **Wave 3 Official Providers & Presets**: `Moonshot / Kimi` (`KM`), `SiliconFlow` (`SF`), and `Mistral` / `Fireworks AI` / `Cerebras` header presets (pending Phase 0 API/header spikes).
 
 ## Next Steps
+- **Completed (`quotadeck` v0.7.0 — Multi-Window Cache, Intelligence, Per-Provider Controls & Responsive Polish — 2026-12-27)**:
+  1. Added `SnapshotCacheStore` (`snapshot-cache.json` + cross-window `poll-lease.json`) for instant `< 50ms` startup hydration and cross-window polling deduplication, plus `WebviewPanelSerializer` (`onWebviewPanel:quotadeck.dashboard`) for Dashboard tab persistence.
+  2. Added `intelligence.ts` (`detectResetReadyProviders` calm Status Bar signal + opt-in `quotadeck.notifyOnReset`, `rankBestAvailableAgents` via `quotadeck.quickStatus`, `computeCreditsRollup` hidden when no balance providers), `quotadeck.statusBarClickAction` (`openDashboard` | `quickPick` | `openSidebar`), and `historyExport.ts` (`quotadeck.exportHistory` CSV/JSON).
+  3. Expanded card `...` menus with Per-Provider `Refresh`, `Set Budget Cap`, `Edit Provider`, and `Test Endpoint`; removed duplicate `groq-headers` preset; and fixed narrow-pane Usage History bar chart 2-row wrapping & timestamp overlaps (`flex-wrap: nowrap`, responsive bar count, collision-safe axis labels, `2x2` Insights grid).
 - **Completed (`quotadeck` v0.6.0 — Activity Bar Sidebar View & Reliability — 2026-12-01)**:
   1. Added Activity Bar `viewsContainers` + compact `SidebarViewProvider` (`quotadeck.sidebarView`, `body.sidebar-mode`) sharing `webview.css`/`webview.js` and `buildDashboardStatePayload()`.
   2. Added Claude `HTTP 429` `Retry-After` cooldown (`parseRetryAfterMs`, `ProviderSnapshot.retryAfterMs`, `pollingPolicy` cooldown gate) and `quotadeck.groqProbeModel` setting + `>= 5m` smart cadence floor for Groq.

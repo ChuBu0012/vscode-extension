@@ -1,10 +1,11 @@
 import * as vscode from 'vscode';
 import { readMonitorConfig } from '../config';
 import { COPILOT_DISCONNECTED_KEY, COPILOT_SECRET_KEY } from '../providers/copilotProvider';
+import { fetchCustomProviderSnapshot } from '../providers/customProviderRunner';
 import { PRESET_CATALOG } from '../providers/presetCatalog';
 import { SecretStore, providerSecretKey } from '../secrets';
 import { HistoryStore } from '../storage/historyStore';
-import { ProviderSnapshot, QuotaProvider } from '../types';
+import { BudgetConfig, ProviderSnapshot, QuotaProvider, formatCurrency } from '../types';
 import { DashboardPanel } from '../ui/dashboardPanel';
 import { StatusBarController } from '../ui/statusBar';
 
@@ -393,7 +394,7 @@ export function createProviderOnboardingFlows(deps: OnboardingDependencies) {
           { label: 'GitHub Copilot', description: 'VS Code GitHub Sign-In or PAT', actionType: 'copilot' as const, option: undefined, localId: undefined as string | undefined },
           ...options.map((o) => ({ label: o.label, description: o.description, actionType: 'key' as const, option: o, localId: undefined as string | undefined })),
           ...localEntries.map((l) => ({ label: l.label, description: l.description, actionType: 'local' as const, option: undefined, localId: l.id })),
-          { label: '$(sparkle) Preset API / Gateway', description: '1-Click setup: LiteLLM, OpenAI Usage, Anthropic Admin, Groq, Together', actionType: 'preset' as const, option: undefined, localId: undefined as string | undefined },
+          { label: '$(sparkle) Preset API / Gateway', description: '1-Click setup: LiteLLM, OpenAI Usage, Anthropic Admin, Together, Mistral, Fireworks, Cerebras', actionType: 'preset' as const, option: undefined, localId: undefined as string | undefined },
           { label: '$(plus) Custom HTTP / CLI Endpoint', description: 'Add your own API endpoint or CLI tool', actionType: 'custom' as const, option: undefined, localId: undefined as string | undefined },
         ],
         { placeHolder: 'Add Agent / Connect Provider' }
@@ -473,9 +474,230 @@ export function createProviderOnboardingFlows(deps: OnboardingDependencies) {
     await refreshAll(false, true);
   };
 
+  const BUDGET_PROVIDER_IDS = new Set<keyof BudgetConfig>([
+    'openrouter',
+    'deepseek',
+    'cline',
+    'moonshot',
+    'siliconflow',
+  ]);
+
+  const setBudgetCapFlow = async (providerId: string): Promise<string | void> => {
+    const config = readMonitorConfig();
+    if (providerId.startsWith('custom:')) {
+      const customId = providerId.slice('custom:'.length);
+      const list = config.customProviders ?? [];
+      const target = list.find((c) => c.id === customId);
+      if (!target) {
+        return;
+      }
+      const raw = await vscode.window.showInputBox({
+        prompt: `Budget cap (USD) for ${target.name} (leave empty or 0 to clear)`,
+        value: typeof target.budgetCapUsd === 'number' ? String(target.budgetCapUsd) : '',
+        placeHolder: 'e.g. 25',
+        ignoreFocusOut: true,
+      });
+      if (raw === undefined) {
+        return;
+      }
+      const trimmed = raw.trim();
+      const parsed = trimmed === '' ? 0 : Number(trimmed);
+      if (!Number.isFinite(parsed) || parsed < 0) {
+        vscode.window.setStatusBarMessage('QuotaDeck: Invalid budget cap value', 3500);
+        return 'Invalid budget cap';
+      }
+      const nextList = list.map((c) =>
+        c.id === customId ? { ...c, budgetCapUsd: parsed > 0 ? parsed : undefined } : c
+      );
+      await vscode.workspace
+        .getConfiguration('quotadeck')
+        .update('customProviders', nextList, vscode.ConfigurationTarget.Global);
+      const msg = parsed > 0 ? `Set ${target.name} budget cap to $${parsed.toFixed(2)}` : `Cleared ${target.name} budget cap`;
+      vscode.window.setStatusBarMessage(`QuotaDeck: ${msg}`, 3500);
+      await refreshAll(false, true);
+      return msg;
+    }
+
+    if (!BUDGET_PROVIDER_IDS.has(providerId as keyof BudgetConfig)) {
+      return;
+    }
+    const key = providerId as keyof BudgetConfig;
+    const currentBudgets: BudgetConfig = { ...(config.budgets ?? {}) };
+    const existing = currentBudgets[key];
+    const label = KEY_PROVIDER_LABELS[providerId]?.label ?? providerId;
+    const raw = await vscode.window.showInputBox({
+      prompt: `Budget cap (USD) for ${label} (leave empty or 0 to clear)`,
+      value: typeof existing === 'number' ? String(existing) : '',
+      placeHolder: 'e.g. 20',
+      ignoreFocusOut: true,
+    });
+    if (raw === undefined) {
+      return;
+    }
+    const trimmed = raw.trim();
+    const parsed = trimmed === '' ? 0 : Number(trimmed);
+    if (!Number.isFinite(parsed) || parsed < 0) {
+      vscode.window.setStatusBarMessage('QuotaDeck: Invalid budget cap value', 3500);
+      return 'Invalid budget cap';
+    }
+    if (parsed > 0) {
+      currentBudgets[key] = parsed;
+    } else {
+      delete currentBudgets[key];
+    }
+    await vscode.workspace
+      .getConfiguration('quotadeck')
+      .update('budgets', currentBudgets, vscode.ConfigurationTarget.Global);
+    const msg = parsed > 0 ? `Set ${label} budget cap to $${parsed.toFixed(2)}` : `Cleared ${label} budget cap`;
+    vscode.window.setStatusBarMessage(`QuotaDeck: ${msg}`, 3500);
+    await refreshAll(false, true);
+    return msg;
+  };
+
+  const testCustomProviderFlow = async (providerId: string): Promise<string | void> => {
+    const customId = providerId.startsWith('custom:') ? providerId.slice('custom:'.length) : providerId;
+    const target = (readMonitorConfig().customProviders ?? []).find((c) => c.id === customId);
+    if (!target) {
+      return;
+    }
+    const snap = await fetchCustomProviderSnapshot(target, { secretStore });
+    if (snap.status === 'live' && snap.pools.length > 0) {
+      const p = snap.pools[0];
+      const val =
+        typeof p.remainingPct === 'number'
+          ? `${p.remainingPct}% left`
+          : typeof p.balanceAmount === 'number'
+            ? formatCurrency(p.balanceAmount, p.balanceCurrency)
+            : 'OK';
+      const msg = `${target.name} test passed (${val})`;
+      output.appendLine(`[CUSTOM-TEST] ${msg}`);
+      vscode.window.setStatusBarMessage(`QuotaDeck: ${msg}`, 4500);
+      return msg;
+    }
+    const reason = snap.note || snap.status;
+    const msg = `${target.name} test failed: ${reason}`;
+    output.appendLine(`[CUSTOM-TEST] ${msg}`);
+    vscode.window.setStatusBarMessage(`QuotaDeck: ${msg}`, 5000);
+    return msg;
+  };
+
+  const editCustomProviderFlow = async (providerId: string): Promise<string | void> => {
+    const customId = providerId.startsWith('custom:') ? providerId.slice('custom:'.length) : providerId;
+    const list = readMonitorConfig().customProviders ?? [];
+    const target = list.find((c) => c.id === customId);
+    if (!target) {
+      return;
+    }
+
+    const fieldPick = await vscode.window.showQuickPick(
+      [
+        { label: '$(beaker) Test Endpoint Now', description: 'Run live fetch and inspect parsed result', field: 'test' as const },
+        { label: 'Name', description: target.name, field: 'name' as const },
+        {
+          label: target.kind === 'http' ? 'Endpoint URL' : 'CLI Command',
+          description: target.kind === 'http' ? (target.url || '') : (target.command || ''),
+          field: 'endpoint' as const,
+        },
+        {
+          label: target.valueSource === 'header' ? 'Response Header Name' : 'JSON Value Path',
+          description: target.valueSource === 'header' ? (target.headerName || '') : target.valuePath,
+          field: 'valuePath' as const,
+        },
+        {
+          label: 'Budget Cap (USD)',
+          description: typeof target.budgetCapUsd === 'number' ? `$${target.budgetCapUsd}` : 'Not set',
+          field: 'budget' as const,
+        },
+        {
+          label: 'Update Secret / API Key',
+          description: target.secretKey ? 'Stored in SecretStorage' : 'Add secret key',
+          field: 'secret' as const,
+        },
+      ],
+      { placeHolder: `Edit Custom Provider: ${target.name}` }
+    );
+    if (!fieldPick) {
+      return;
+    }
+
+    if (fieldPick.field === 'test') {
+      return testCustomProviderFlow(providerId);
+    }
+    if (fieldPick.field === 'budget') {
+      return setBudgetCapFlow(providerId);
+    }
+
+    const updated = { ...target };
+    if (fieldPick.field === 'name') {
+      const val = (await vscode.window.showInputBox({
+        prompt: 'Custom Provider Name',
+        value: target.name,
+        ignoreFocusOut: true,
+      }))?.trim();
+      if (!val) {
+        return;
+      }
+      updated.name = val;
+    } else if (fieldPick.field === 'endpoint') {
+      const val = (await vscode.window.showInputBox({
+        prompt: target.kind === 'http' ? 'Endpoint URL (https:// or localhost)' : 'CLI Command',
+        value: target.kind === 'http' ? (target.url || '') : (target.command || ''),
+        ignoreFocusOut: true,
+      }))?.trim();
+      if (!val) {
+        return;
+      }
+      if (target.kind === 'http') {
+        updated.url = val;
+      } else {
+        updated.command = val;
+      }
+    } else if (fieldPick.field === 'valuePath') {
+      const val = (await vscode.window.showInputBox({
+        prompt: target.valueSource === 'header' ? 'HTTP Header Name' : 'JSON Dot-Path (e.g. data.remaining_pct)',
+        value: target.valueSource === 'header' ? (target.headerName || '') : target.valuePath,
+        ignoreFocusOut: true,
+      }))?.trim();
+      if (!val) {
+        return;
+      }
+      if (target.valueSource === 'header') {
+        updated.headerName = val.toLowerCase();
+        updated.valuePath = val.toLowerCase();
+      } else {
+        updated.valuePath = val;
+      }
+    } else if (fieldPick.field === 'secret') {
+      const secretVal = (await vscode.window.showInputBox({
+        prompt: `Enter new secret/API key for ${target.name}`,
+        password: true,
+        ignoreFocusOut: true,
+      }))?.trim();
+      if (!secretVal) {
+        return;
+      }
+      const secretKey = target.secretKey || `quotadeck.secret.${customId}`;
+      await secretStore.set(secretKey, secretVal);
+      updated.secretKey = secretKey;
+      output.appendLine(`[CUSTOM] Updated secret for "${target.name}".`);
+    }
+
+    const nextList = list.map((c) => (c.id === customId ? updated : c));
+    await vscode.workspace
+      .getConfiguration('quotadeck')
+      .update('customProviders', nextList, vscode.ConfigurationTarget.Global);
+    const msg = `Updated ${updated.name}`;
+    vscode.window.setStatusBarMessage(`QuotaDeck: ${msg}`, 3500);
+    await refreshAll(false, true);
+    return msg;
+  };
+
   return {
     removeCustomProviderFlow,
     connectProviderFlow,
     disconnectProviderFlow,
+    setBudgetCapFlow,
+    editCustomProviderFlow,
+    testCustomProviderFlow,
   };
 }

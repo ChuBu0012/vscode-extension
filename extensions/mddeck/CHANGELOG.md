@@ -2,6 +2,11 @@
 
 All notable changes to **MDDeck — Rich Docs, Math & Mermaid Studio** are documented here.
 
+## [0.3.1] - 2026-12-27
+
+### Fixed
+- **Mermaid Gantt X-Axis & Dark Contrast**: Set clean default `axisFormat: '%b %d'`, added automatic tick-label collision decluttering (`declutterGanttTicks` on render, resize, and width toggle) to eliminate overlapping date labels, and improved Dark/High-Contrast text readability for outside task labels and axis ticks.
+
 ## [0.3.0] - 2026-12-27
 
 ### Added

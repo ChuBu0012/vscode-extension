@@ -7,7 +7,7 @@ import {
   sanitizePollingInterval,
   sanitizeStatusBarLabels,
 } from './configValidation';
-import { MonitorConfig, QuotaDisplayMode, StatusBarProviderKey } from './types';
+import { MonitorConfig, QuotaDisplayMode, StatusBarClickAction, StatusBarProviderKey } from './types';
 
 const DEFAULT_STATUS_BAR_PROVIDERS: StatusBarProviderKey[] = ['agy-gemini', 'claude', 'codex'];
 
@@ -27,6 +27,15 @@ export function readMonitorConfig(): MonitorConfig {
   const rawWarnWeekly = cfg.get<unknown>('statusBarWarnOnWeekly', true);
   const statusBarWarnOnWeekly = typeof rawWarnWeekly === 'boolean' ? rawWarnWeekly : true;
 
+  const rawClickAction = cfg.get<unknown>('statusBarClickAction', 'openDashboard');
+  const statusBarClickAction: StatusBarClickAction =
+    rawClickAction === 'quickPick' || rawClickAction === 'openSidebar'
+      ? rawClickAction
+      : 'openDashboard';
+
+  const rawNotifyReset = cfg.get<unknown>('notifyOnReset', false);
+  const notifyOnReset = typeof rawNotifyReset === 'boolean' ? rawNotifyReset : false;
+
   const rawGroqModel = cfg.get<unknown>('groqProbeModel', '');
   const groqProbeModel = typeof rawGroqModel === 'string' && rawGroqModel.trim() ? rawGroqModel.trim() : undefined;
 
@@ -37,6 +46,8 @@ export function readMonitorConfig(): MonitorConfig {
     statusBarProviders,
     statusBarLabels: sanitizeStatusBarLabels(cfg.get<unknown>('statusBarLabels', {})),
     statusBarWarnOnWeekly,
+    statusBarClickAction,
+    notifyOnReset,
     groqProbeModel,
     lowThresholdPct: sanitizeLowThresholdPct(cfg.get<unknown>('lowThresholdPct', 20), 20),
     lowBalanceUsd: sanitizeLowBalanceUsd(cfg.get<unknown>('lowBalanceUsd', 1), 1),

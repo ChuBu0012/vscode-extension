@@ -50,6 +50,7 @@ export interface HistoryPoint {
 
 export type QuotaDisplayMode = 'remaining' | 'used';
 export type StatusBarProviderKey = string;
+export type StatusBarClickAction = 'openDashboard' | 'quickPick' | 'openSidebar';
 
 export interface BudgetConfig {
   openrouter?: number;
@@ -89,6 +90,8 @@ export interface MonitorConfig {
   statusBarProviders: StatusBarProviderKey[];
   statusBarLabels?: Record<string, string>;
   statusBarWarnOnWeekly?: boolean;
+  statusBarClickAction?: StatusBarClickAction;
+  notifyOnReset?: boolean;
   groqProbeModel?: string;
   lowThresholdPct?: number;
   lowBalanceUsd?: number;

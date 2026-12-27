@@ -1,5 +1,18 @@
 # Changelog
 
+## 0.7.0
+- **Multi-Window Shared Cache & Instant Startup**:
+  - Added `SnapshotCacheStore` (`globalStorageUri/snapshot-cache.json` + cross-window poll lease) so Status Bar, Sidebar, and Dashboard hydrate immediately on startup (`< 50ms`, no more `AI: --` wait) and multiple open VS Code / Antigravity windows share fresh snapshots instead of multiplying Claude/Codex/Groq API calls.
+  - Registered `WebviewPanelSerializer` (`onWebviewPanel:quotadeck.dashboard`) so open QuotaDeck Dashboard tabs survive Reload Window and Restart cleanly.
+- **Actionable Intelligence & Cost Analytics**:
+  - Added **`QuotaDeck: Quick Status (Best Available)`** (`quotadeck.quickStatus`) ranking all live AI agents from highest remaining quota to lowest with 1-click refresh, summary copy, export, and Dashboard/Sidebar jump.
+  - Added **`quotadeck.statusBarClickAction`** (`openDashboard` default | `quickPick` | `openSidebar`).
+  - Added calm **Reset-Ready Signal**: shows a transient Status Bar confirmation when a depleted (`0%`) provider resets back to available (`>= 50%`), plus opt-in `quotadeck.notifyOnReset` (default `false`).
+  - Added per-currency **Credits Rollup** bar in Dashboard (shown only when `>= 1` live balance provider exists) and **`Export Usage History (CSV / JSON)`** (`quotadeck.exportHistory` + `Export` button in Usage History).
+- **Per-Provider Controls & Responsive Narrow-Pane Polish**:
+  - Expanded provider card `...` menus with **Per-Provider Refresh**, **Set Budget Cap** (for balance providers), and **Edit Provider / Test Endpoint** (for custom providers), and removed the duplicate `groq-headers` preset.
+  - Fixed narrow-pane Usage History bar chart wrapping onto 2 rows and overlapping X-axis timestamps (`flex-wrap: nowrap`, responsive bar sampling, collision-safe axis labels, `2×2` Insights grid, and clean narrow headers).
+
 ## 0.6.0
 - **Activity Bar Compact Sidebar View**:
   - Added a dedicated **QuotaDeck** Activity Bar container (`viewsContainers.activitybar`) and compact **AI Quotas** Sidebar view (`quotadeck.sidebarView`) that stays docked beside your code (and can be dragged to the Secondary Side Bar) without taking up an editor tab.

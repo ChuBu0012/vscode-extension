@@ -425,6 +425,7 @@ widthSegmented.addEventListener('click', (event) => {
     currentWidth = val;
     applyAppearance();
     scrollSync.invalidate();
+    window.requestAnimationFrame(() => mermaidRenderer.declutterAllGanttTicks(articleEl));
     vscode.postMessage({ type: 'setReadingWidth', width: currentWidth });
   }
 });
@@ -857,4 +858,7 @@ window.addEventListener('message', (event: MessageEvent<HostToWebviewMessage>) =
 });
 
 applyAppearance();
+window.addEventListener('resize', () => {
+  mermaidRenderer.declutterAllGanttTicks(articleEl);
+});
 vscode.postMessage({ type: 'ready' });

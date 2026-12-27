@@ -1,8 +1,14 @@
+import * as crypto from 'crypto';
+import * as fs from 'fs/promises';
+import * as os from 'os';
+import * as path from 'path';
 import * as vscode from 'vscode';
 import { readMonitorConfig } from './config';
+import { formatHistoryCsv, formatHistoryJson } from './export/historyExport';
 import { LOCAL_PROVIDER_IDS, createProviderOnboardingFlows } from './flows/providerOnboarding';
 import { formatQuotaSummary } from './flows/summaryFormatter';
 import { shouldRecordHistoryPoint } from './historyInsights';
+import { detectResetReadyProviders, rankBestAvailableAgents } from './intelligence';
 import {
   ACTIVE_COOLDOWN_POLLS,
   FOCUS_RETURN_COOLDOWN_MS,
@@ -30,6 +36,7 @@ import { OpenRouterProvider } from './providers/openRouterProvider';
 import { SiliconFlowProvider } from './providers/siliconFlowProvider';
 import { VsCodeSecretStore } from './secrets';
 import { DEFAULT_MAX_HISTORY_LINES, HistoryStore } from './storage/historyStore';
+import { SnapshotCacheStore } from './storage/snapshotCache';
 import { ProviderSnapshot, QuotaProvider } from './types';
 import { DashboardPanel } from './ui/dashboardPanel';
 import { SidebarViewProvider } from './ui/sidebarView';
@@ -41,6 +48,8 @@ export function activate(context: vscode.ExtensionContext): void {
 
   const secretStore = new VsCodeSecretStore(context.secrets);
   const historyStore = new HistoryStore(context.globalStorageUri.fsPath);
+  const snapshotCache = new SnapshotCacheStore(context.globalStorageUri.fsPath);
+  const windowId = `${process.pid}-${crypto.randomBytes(4).toString('hex')}`;
   const providers: QuotaProvider[] = [
     new AntigravityProvider(),
     new ClaudeCodeProvider(),
@@ -127,6 +136,86 @@ export function activate(context: vscode.ExtensionContext): void {
     sidebarView?.update(snapshots, history, config, pollStatus);
   };
 
+  const emitResetReadySignals = (
+    prevSnapshots: ProviderSnapshot[],
+    nextSnapshots: ProviderSnapshot[],
+    config: ReturnType<typeof readMonitorConfig>
+  ): void => {
+    const recovered = detectResetReadyProviders(prevSnapshots, nextSnapshots);
+    if (recovered.length === 0) {
+      return;
+    }
+    const label = recovered
+      .map((r) => `${r.providerName} (${r.remainingPct}%)`)
+      .join(', ');
+    output.appendLine(`[RESET] Quota recovered: ${label}`);
+    vscode.window.setStatusBarMessage(`$(check) QuotaDeck: ${label} reset & ready`, 6000);
+    if (config.notifyOnReset === true && typeof vscode.window.showInformationMessage === 'function') {
+      void vscode.window.showInformationMessage(`QuotaDeck: ${label} reset and ready.`);
+    }
+  };
+
+  const refreshSingleProvider = async (providerId: string): Promise<string | void> => {
+    const config = readMonitorConfig();
+    const prevSnapshots = latestSnapshots;
+    let nextSnap: ProviderSnapshot | null = null;
+
+    if (providerId.startsWith('custom:')) {
+      const customId = providerId.slice('custom:'.length);
+      const customCfg = (config.customProviders ?? []).find((c) => c.id === customId);
+      if (!customCfg) {
+        return;
+      }
+      nextSnap = await fetchCustomProviderSnapshot(customCfg, { secretStore });
+    } else {
+      const provider = providers.find((p) => p.id === providerId);
+      if (!provider) {
+        return;
+      }
+      skippedLocalProviderIds.delete(providerId);
+      nextSnap = await provider.fetchSnapshot(config);
+      if (LOCAL_PROVIDER_IDS.has(providerId) && nextSnap.status === 'not_connected') {
+        skippedLocalProviderIds.add(providerId);
+      }
+    }
+
+    if (!nextSnap) {
+      return;
+    }
+
+    const nowMs = Date.now();
+    const prevSnap = prevSnapshots.find((s) => s.id === nextSnap!.id);
+    latestSnapshots = prevSnapshots.some((s) => s.id === nextSnap!.id)
+      ? prevSnapshots.map((s) => (s.id === nextSnap!.id ? nextSnap! : s))
+      : [...prevSnapshots, nextSnap];
+
+    providerSchedules.set(
+      nextSnap.id,
+      evaluateProviderNextSchedule({
+        prevSnapshot: prevSnap,
+        nextSnapshot: nextSnap,
+        prevSchedule: providerSchedules.get(nextSnap.id),
+        baseIntervalSeconds: config.pollingIntervalSeconds,
+        smartEnabled: config.smartPolling !== false,
+        lowThresholdPct: config.lowThresholdPct,
+        lowBalanceUsd: config.lowBalanceUsd,
+        nowMs,
+      })
+    );
+
+    emitResetReadySignals(prevSnapshots, latestSnapshots, config);
+    await snapshotCache.writeSnapshots(latestSnapshots, windowId, nowMs).catch(() => undefined);
+    statusBar.update(latestSnapshots, config);
+    let history = await historyStore.readRecent(DEFAULT_MAX_HISTORY_LINES);
+    if (shouldRecordHistoryPoint(history[history.length - 1], latestSnapshots, { nowMs, isManual: true })) {
+      await historyStore.appendSnapshot(latestSnapshots);
+      history = await historyStore.readRecent(DEFAULT_MAX_HISTORY_LINES);
+    }
+    updateAllViews(latestSnapshots, history, config, latestPollStatus);
+    vscode.window.setStatusBarMessage(`QuotaDeck: Refreshed ${nextSnap.name}`, 3000);
+    return `Refreshed ${nextSnap.name}`;
+  };
+
   const refreshAll = async (recordHistory: boolean, isManual = false): Promise<void> => {
     if (recordHistory) {
       pendingRecordHistory = true;
@@ -144,6 +233,7 @@ export function activate(context: vscode.ExtensionContext): void {
 
     activeRefreshPromise = (async () => {
       statusBar.setLoading(true);
+      let leaseAcquired = false;
       try {
         const shouldRecord = pendingRecordHistory;
         pendingRecordHistory = false;
@@ -151,6 +241,34 @@ export function activate(context: vscode.ExtensionContext): void {
         const config = readMonitorConfig();
         const checkMs = Date.now();
         const smartEnabled = config.smartPolling !== false;
+
+        // Cross-window deduplication on background auto-polls
+        if (!isManual) {
+          const cached = await snapshotCache.readCachedSnapshots();
+          const freshWindowMs = Math.max(15_000, Math.round(currentPollDelayMs * 0.85));
+          if (
+            cached &&
+            cached.windowId !== windowId &&
+            snapshotCache.isCacheFresh(cached, freshWindowMs, checkMs)
+          ) {
+            const prevSnaps = latestSnapshots;
+            latestSnapshots = cached.snapshots;
+            lastRefreshCompletedMs = cached.updatedAtMs;
+            emitResetReadySignals(prevSnaps, latestSnapshots, config);
+            statusBar.update(latestSnapshots, config);
+            const history = await historyStore.readRecent(DEFAULT_MAX_HISTORY_LINES);
+            updateAllViews(latestSnapshots, history, config, latestPollStatus);
+            output.appendLine('[POLL] Reused fresh cross-window snapshot cache.');
+            return;
+          }
+
+          leaseAcquired = await snapshotCache.tryAcquirePollLease(windowId, 30_000, checkMs);
+          if (!leaseAcquired) {
+            output.appendLine('[POLL] Another window holds active poll lease; deferring.');
+            return;
+          }
+        }
+
         if (isManual) {
           skippedLocalProviderIds.clear();
           providerSchedules.clear();
@@ -266,6 +384,9 @@ export function activate(context: vscode.ExtensionContext): void {
         }
         currentPollDelayMs = nextDelayMs;
 
+        emitResetReadySignals(prevSnapshots, latestSnapshots, config);
+        await snapshotCache.writeSnapshots(latestSnapshots, windowId, nowMs).catch(() => undefined);
+
         statusBar.update(latestSnapshots, config);
         let history = await historyStore.readRecent(DEFAULT_MAX_HISTORY_LINES);
         if (
@@ -279,6 +400,9 @@ export function activate(context: vscode.ExtensionContext): void {
       } catch (err) {
         output.appendLine(`[ERROR] Refresh failed: ${String(err)}`);
       } finally {
+        if (leaseAcquired) {
+          await snapshotCache.releasePollLease(windowId);
+        }
         statusBar.setLoading(false);
         activeRefreshPromise = null;
         scheduleNextPoll();
@@ -288,12 +412,113 @@ export function activate(context: vscode.ExtensionContext): void {
     return activeRefreshPromise;
   };
 
+  const exportHistoryFlow = async (): Promise<string | void> => {
+    const history = await historyStore.readRecent(DEFAULT_MAX_HISTORY_LINES);
+    if (history.length === 0) {
+      vscode.window.setStatusBarMessage('QuotaDeck: No history snapshots to export', 3000);
+      return 'No history to export';
+    }
+
+    const fmtPick = await vscode.window.showQuickPick(
+      [
+        { label: 'CSV (.csv)', description: 'Spreadsheet-friendly rows per pool snapshot', format: 'csv' as const },
+        { label: 'JSON (.json)', description: 'Structured JSON archive with metadata', format: 'json' as const },
+      ],
+      { placeHolder: 'Select Usage History export format' }
+    );
+    if (!fmtPick) {
+      return;
+    }
+
+    const ext = fmtPick.format;
+    const dateStamp = new Date().toISOString().slice(0, 10);
+    const defaultDir = vscode.workspace.workspaceFolders?.[0]?.uri.fsPath ?? os.homedir();
+    const defaultUri = vscode.Uri.file(path.join(defaultDir, `quotadeck-history-${dateStamp}.${ext}`));
+    const saveUri = await vscode.window.showSaveDialog({
+      defaultUri,
+      filters: ext === 'csv' ? { 'CSV File': ['csv'] } : { 'JSON File': ['json'] },
+      title: `Export QuotaDeck History (${ext.toUpperCase()})`,
+    });
+    if (!saveUri) {
+      return;
+    }
+
+    const content = ext === 'csv' ? formatHistoryCsv(history) : formatHistoryJson(history);
+    await fs.writeFile(saveUri.fsPath, content, 'utf8');
+    const msg = `Exported ${history.length} snapshots to ${path.basename(saveUri.fsPath)}`;
+    output.appendLine(`[EXPORT] ${msg}`);
+    vscode.window.setStatusBarMessage(`QuotaDeck: ${msg}`, 4000);
+    return msg;
+  };
+
+  const quickStatusFlow = async (): Promise<void> => {
+    if (latestSnapshots.length === 0) {
+      await refreshAll(true, true);
+    }
+    const config = readMonitorConfig();
+    const ranked = rankBestAvailableAgents(latestSnapshots, config);
+
+    type QuickStatusItem = vscode.QuickPickItem & {
+      action: 'dashboard' | 'sidebar' | 'refresh' | 'copy' | 'export' | 'provider';
+      providerId?: string;
+    };
+
+    const items: QuickStatusItem[] = ranked.map((entry, idx) => ({
+      label: `${idx === 0 && entry.status === 'live' ? '$(star-full) ' : ''}${entry.providerName} — ${entry.headline}`,
+      description: entry.shortCode,
+      detail: entry.detail,
+      action: 'provider',
+      providerId: entry.providerId,
+    }));
+
+    if (items.length === 0) {
+      items.push({
+        label: '$(info) No live providers yet',
+        description: 'Add Agent or Refresh',
+        action: 'dashboard',
+      });
+    }
+
+    items.push(
+      { label: '', kind: vscode.QuickPickItemKind.Separator, action: 'dashboard' },
+      { label: '$(graph) Open Dashboard', description: 'Full view & usage history', action: 'dashboard' },
+      { label: '$(layout-sidebar-left) Focus Sidebar View', description: 'Activity Bar compact view', action: 'sidebar' },
+      { label: '$(refresh) Refresh All Providers', description: 'Force live check', action: 'refresh' },
+      { label: '$(copy) Copy Quota Summary', description: 'Markdown snapshot to clipboard', action: 'copy' },
+      { label: '$(export) Export History (CSV / JSON)', description: 'Save usage history file', action: 'export' }
+    );
+
+    const picked = await vscode.window.showQuickPick(items, {
+      placeHolder: 'Best Available AI Agents (ranked by remaining quota)',
+      matchOnDescription: true,
+      matchOnDetail: true,
+    });
+    if (!picked) {
+      return;
+    }
+
+    if (picked.action === 'dashboard') {
+      await vscode.commands.executeCommand('quotadeck.openDashboard');
+    } else if (picked.action === 'sidebar') {
+      await vscode.commands.executeCommand('quotadeck.sidebarView.focus');
+    } else if (picked.action === 'refresh') {
+      await refreshAll(true, true);
+    } else if (picked.action === 'copy') {
+      await vscode.commands.executeCommand('quotadeck.copySummary');
+    } else if (picked.action === 'export') {
+      await exportHistoryFlow();
+    } else if (picked.action === 'provider' && picked.providerId) {
+      await refreshSingleProvider(picked.providerId);
+    }
+  };
+
   let flows: ReturnType<typeof createProviderOnboardingFlows>;
 
   const sharedCallbacks: import('./ui/dashboardPanel').DashboardCallbacks = {
     onRefresh: async () => {
       await refreshAll(true, true);
     },
+    onRefreshProvider: async (providerId) => refreshSingleProvider(providerId),
     onClearHistory: async () => {
       await historyStore.clear();
       const config = readMonitorConfig();
@@ -335,6 +560,9 @@ export function activate(context: vscode.ExtensionContext): void {
     onConnectProvider: async (providerId) => flows.connectProviderFlow(providerId),
     onDisconnectProvider: async (providerId) => flows.disconnectProviderFlow(providerId),
     onRemoveCustomProvider: async (providerId) => flows.removeCustomProviderFlow(providerId),
+    onSetBudgetCap: async (providerId) => flows.setBudgetCapFlow(providerId),
+    onEditCustomProvider: async (providerId) => flows.editCustomProviderFlow(providerId),
+    onTestCustomProvider: async (providerId) => flows.testCustomProviderFlow(providerId),
     onCopySummary: async () => {
       const config = readMonitorConfig();
       const text = formatQuotaSummary(latestSnapshots, config.displayMode);
@@ -342,10 +570,29 @@ export function activate(context: vscode.ExtensionContext): void {
       vscode.window.setStatusBarMessage('QuotaDeck: Copied summary to clipboard', 3500);
       return 'Copied summary to clipboard';
     },
+    onExportHistory: async () => exportHistoryFlow(),
   };
 
   dashboard = new DashboardPanel(sharedCallbacks, context.extensionUri);
   context.subscriptions.push(dashboard);
+
+  if (typeof vscode.window.registerWebviewPanelSerializer === 'function') {
+    context.subscriptions.push(
+      vscode.window.registerWebviewPanelSerializer('quotadeck.dashboard', {
+        deserializeWebviewPanel: async (panel) => {
+          const config = readMonitorConfig();
+          if (latestSnapshots.length === 0) {
+            const cached = await snapshotCache.readCachedSnapshots();
+            if (cached?.snapshots.length) {
+              latestSnapshots = cached.snapshots;
+            }
+          }
+          const history = await historyStore.readRecent(DEFAULT_MAX_HISTORY_LINES);
+          dashboard.restore(panel, latestSnapshots, history, config, latestPollStatus);
+        },
+      })
+    );
+  }
 
   sidebarView = new SidebarViewProvider(
     {
@@ -427,6 +674,18 @@ export function activate(context: vscode.ExtensionContext): void {
   );
 
   context.subscriptions.push(
+    vscode.commands.registerCommand('quotadeck.quickStatus', async () => {
+      await quickStatusFlow();
+    })
+  );
+
+  context.subscriptions.push(
+    vscode.commands.registerCommand('quotadeck.exportHistory', async () => {
+      await exportHistoryFlow();
+    })
+  );
+
+  context.subscriptions.push(
     vscode.window.onDidChangeWindowState((state) => {
       if (!state.focused) {
         return;
@@ -498,7 +757,26 @@ export function activate(context: vscode.ExtensionContext): void {
     })
   );
 
-  void refreshAll(true, true);
+  // Instant startup hydration from shared cache (< 50ms), then live refresh respecting cross-window freshness
+  void (async () => {
+    try {
+      const cached = await snapshotCache.readCachedSnapshots();
+      if (cached && cached.snapshots.length > 0 && latestSnapshots.length === 0) {
+        const cfg = readMonitorConfig();
+        latestSnapshots = cached.snapshots;
+        lastRefreshCompletedMs = cached.updatedAtMs;
+        statusBar.update(latestSnapshots, cfg);
+        const history = await historyStore.readRecent(DEFAULT_MAX_HISTORY_LINES);
+        updateAllViews(latestSnapshots, history, cfg, latestPollStatus);
+        output.appendLine(`[CACHE] Hydrated ${cached.snapshots.length} cached snapshots on startup.`);
+      }
+    } catch {
+      // Ignore startup cache read errors
+    }
+    if (!disposed) {
+      await refreshAll(true, false);
+    }
+  })();
 }
 
 export function deactivate(): void {
