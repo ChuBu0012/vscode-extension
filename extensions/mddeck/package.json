@@ -2,7 +2,7 @@
   "name": "mddeck",
   "displayName": "MDDeck — Rich Docs, Math & Mermaid Studio",
   "description": "High-craft Markdown preview for VS Code with offline Mermaid diagrams (Lightbox Zoom/Pan + SVG/PNG export), KaTeX math, GFM Alerts, Frontmatter cards, Highlight.js code blocks, Collapsible TOC, Bidirectional Scroll Sync, and Self-Contained HTML export.",
-  "version": "0.2.0",
+  "version": "0.3.0",
   "publisher": "pornput-s",
   "author": {
     "name": "pornput.s"
@@ -49,7 +49,8 @@
   ],
   "main": "./dist/extension.js",
   "activationEvents": [
-    "onLanguage:markdown"
+    "onLanguage:markdown",
+    "onWebviewPanel:mddeck.preview"
   ],
   "contributes": {
     "commands": [
@@ -207,6 +208,11 @@
           "minimum": 12,
           "maximum": 22,
           "description": "Base body font size in pixels for the MDDeck preview and exported HTML (12–22)."
+        },
+        "mddeck.codeWordWrap": {
+          "type": "boolean",
+          "default": false,
+          "description": "Wrap long lines inside fenced code blocks by default (can also be toggled per code block via its Wrap button)."
         },
         "mddeck.scrollSync": {
           "type": "boolean",

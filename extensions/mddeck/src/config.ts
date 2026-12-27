@@ -1,5 +1,5 @@
 import * as vscode from 'vscode';
-import type { MDDeckConfig, ReadingWidth, ThemePreset, VsCodeColorThemeKind } from './types';
+import type { MarkDeckConfig, ReadingWidth, ThemePreset, VsCodeColorThemeKind } from './types';
 
 export const DEFAULT_FONT_SIZE = 15.5;
 export const MIN_FONT_SIZE = 12;
@@ -40,7 +40,7 @@ export function normalizeFontSize(value: unknown): number {
   return Math.round(clamped * 2) / 2;
 }
 
-export function getMDDeckConfig(): MDDeckConfig {
+export function getMDDeckConfig(): MarkDeckConfig {
   const cfg = vscode.workspace.getConfiguration('mddeck');
   const rawHosts = cfg.get<string[]>('trustedIframeHosts', [...DEFAULT_TRUSTED_IFRAME_HOSTS]);
   const trustedIframeHosts = Array.isArray(rawHosts)
@@ -51,7 +51,9 @@ export function getMDDeckConfig(): MDDeckConfig {
     theme: normalizeTheme(cfg.get<string>('theme', 'native')),
     readingWidth: normalizeWidth(cfg.get<string>('readingWidth', 'normal')),
     fontSize: normalizeFontSize(cfg.get<number>('fontSize', DEFAULT_FONT_SIZE)),
+    codeWordWrap: Boolean(cfg.get<boolean>('codeWordWrap', false)),
     scrollSync: Boolean(cfg.get<boolean>('scrollSync', true)),
+    openInNewTab: Boolean(cfg.get<boolean>('openInNewTab', false)),
     autoOpen: Boolean(cfg.get<boolean>('autoOpen', false)),
     showHeader: Boolean(cfg.get<boolean>('showHeader', true)),
     allowRemoteImages: Boolean(cfg.get<boolean>('allowRemoteImages', true)),
@@ -59,6 +61,14 @@ export function getMDDeckConfig(): MDDeckConfig {
     customCss: String(cfg.get<string>('customCss', '') ?? ''),
     customCssPath: String(cfg.get<string>('customCssPath', '') ?? '').trim(),
   };
+}
+
+export async function updateUserSetting<K extends 'theme' | 'readingWidth' | 'fontSize'>(
+  key: K,
+  value: MarkDeckConfig[K]
+): Promise<void> {
+  const cfg = vscode.workspace.getConfiguration('mddeck');
+  await cfg.update(key, value, vscode.ConfigurationTarget.Global);
 }
 
 export function getColorThemeKind(): VsCodeColorThemeKind {

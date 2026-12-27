@@ -6,6 +6,10 @@ type RuleBlock = Parameters<MarkdownIt['block']['ruler']['after']>[2];
 type StateInline = Parameters<RuleInline>[0];
 type StateBlock = Parameters<RuleBlock>[0];
 
+interface MathRenderEnv {
+  lineOffset?: number;
+}
+
 function isValidDelim(state: StateInline, pos: number): { canOpen: boolean; canClose: boolean } {
   const max = state.posMax;
   const prevChar = pos > 0 ? state.src.charCodeAt(pos - 1) : -1;
@@ -29,18 +33,66 @@ function isValidDelim(state: StateInline, pos: number): { canOpen: boolean; canC
   return { canOpen, canClose };
 }
 
+/**
+ * Matches LaTeX inline delimiters `\(...\)` and single-line `\[...\]` before markdown-it's escape rule.
+ */
+function latexParenInline(state: StateInline, silent: boolean): boolean {
+  if (state.src[state.pos] !== '\\') {
+    return false;
+  }
+  const next = state.src[state.pos + 1];
+  if (next !== '(' && next !== '[') {
+    return false;
+  }
+
+  const isDisplay = next === '[';
+  const closeDelim = isDisplay ? '\\]' : '\\)';
+  const start = state.pos + 2;
+  let match = start;
+
+  while ((match = state.src.indexOf(closeDelim, match)) !== -1) {
+    // Ensure backslash before closing delim is not itself escaped
+    let backslashes = 0;
+    let pos = match - 1;
+    while (pos >= start && state.src[pos] === '\\') {
+      backslashes += 1;
+      pos -= 1;
+    }
+    if (backslashes % 2 === 0) {
+      break;
+    }
+    match += 2;
+  }
+
+  if (match === -1) {
+    return false;
+  }
+
+  const content = state.src.slice(start, match).trim();
+  if (!content) {
+    return false;
+  }
+
+  if (!silent) {
+    const token = state.push(isDisplay ? 'math_inline_display' : 'math_inline', 'math', 0);
+    token.markup = isDisplay ? '\\[' : '\\(';
+    token.content = content;
+  }
+
+  state.pos = match + 2;
+  return true;
+}
+
 function mathInline(state: StateInline, silent: boolean): boolean {
   if (state.src[state.pos] !== '$') {
     return false;
   }
 
-  // Do not match $$ inline here if it's empty or block-like without closing
   const isDouble = state.src[state.pos + 1] === '$';
   if (isDouble) {
     const start = state.pos + 2;
     let match = start;
     while ((match = state.src.indexOf('$$', match)) !== -1) {
-      // Check not escaped
       let pos = match - 1;
       while (pos >= start && state.src[pos] === '\\') {
         pos -= 1;
@@ -119,23 +171,25 @@ function mathInline(state: StateInline, silent: boolean): boolean {
   return true;
 }
 
-function mathBlock(
+function parseDelimitedMathBlock(
   state: StateBlock,
   startLine: number,
   endLine: number,
-  silent: boolean
+  silent: boolean,
+  openDelim: string,
+  closeDelim: string
 ): boolean {
   let pos = state.bMarks[startLine] + state.tShift[startLine];
   let max = state.eMarks[startLine];
 
-  if (pos + 2 > max) {
+  if (pos + openDelim.length > max) {
     return false;
   }
-  if (state.src.slice(pos, pos + 2) !== '$$') {
+  if (state.src.slice(pos, pos + openDelim.length) !== openDelim) {
     return false;
   }
 
-  pos += 2;
+  pos += openDelim.length;
   let firstLine = state.src.slice(pos, max);
 
   if (silent) {
@@ -146,8 +200,8 @@ function mathBlock(
   let lastLine = '';
   let nextLine = startLine;
 
-  if (firstLine.trim().endsWith('$$') && firstLine.trim().length >= 2) {
-    firstLine = firstLine.trim().slice(0, -2);
+  if (firstLine.trim().endsWith(closeDelim) && firstLine.trim().length >= closeDelim.length) {
+    firstLine = firstLine.trim().slice(0, -closeDelim.length);
     found = true;
   }
 
@@ -164,11 +218,15 @@ function mathBlock(
     }
 
     const lineText = state.src.slice(pos, max);
-    if (lineText.trim().endsWith('$$')) {
-      const lastPos = state.src.slice(0, max).lastIndexOf('$$');
+    if (lineText.trim().endsWith(closeDelim)) {
+      const lastPos = state.src.slice(0, max).lastIndexOf(closeDelim);
       lastLine = state.src.slice(pos, lastPos);
       found = true;
     }
+  }
+
+  if (!found && openDelim === '\\[') {
+    return false;
   }
 
   state.line = nextLine + (found ? 1 : 0);
@@ -180,9 +238,21 @@ function mathBlock(
     state.getLines(startLine + 1, nextLine, state.tShift[startLine], true) +
     (lastLine && lastLine.trim() ? lastLine : '');
   token.map = [startLine, state.line];
-  token.markup = '$$';
+  token.markup = openDelim;
 
   return true;
+}
+
+function mathBlock(
+  state: StateBlock,
+  startLine: number,
+  endLine: number,
+  silent: boolean
+): boolean {
+  return (
+    parseDelimitedMathBlock(state, startLine, endLine, silent, '$$', '$$') ||
+    parseDelimitedMathBlock(state, startLine, endLine, silent, '\\[', '\\]')
+  );
 }
 
 function renderKatex(tex: string, displayMode: boolean): string {
@@ -200,7 +270,8 @@ function renderKatex(tex: string, displayMode: boolean): string {
   }
 }
 
-export function katexPlugin(md: MarkdownIt, lineOffset = 0): void {
+export function katexPlugin(md: MarkdownIt): void {
+  md.inline.ruler.before('escape', 'math_latex_inline', latexParenInline);
   md.inline.ruler.after('escape', 'math_inline', mathInline);
   md.block.ruler.after('blockquote', 'math_block', mathBlock, {
     alt: ['paragraph', 'reference', 'blockquote', 'list'],
@@ -214,12 +285,15 @@ export function katexPlugin(md: MarkdownIt, lineOffset = 0): void {
     return `<span class="md-math-inline md-math-display-inline">${renderKatex(tokens[idx].content, true)}</span>`;
   };
 
-  md.renderer.rules.math_block = (tokens, idx) => {
+  md.renderer.rules.math_block = (tokens, idx, _options, env) => {
     const token = tokens[idx];
+    const lineOffset = (env as MathRenderEnv | undefined)?.lineOffset ?? 0;
     const startLine = token.map ? token.map[0] + lineOffset : undefined;
     const endLine = token.map ? token.map[1] + lineOffset : undefined;
     const lineAttrs =
-      startLine !== undefined ? ` data-line="${startLine}" data-line-end="${endLine ?? startLine}"` : '';
+      startLine !== undefined
+        ? ` data-line="${startLine}" data-line-end="${endLine ?? startLine}"`
+        : '';
     return `<div class="md-math-block"${lineAttrs}>${renderKatex(token.content.trim(), true)}</div>\n`;
   };
 }

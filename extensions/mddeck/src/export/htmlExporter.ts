@@ -1,7 +1,10 @@
-import * as fs from 'fs';
+import * as fs from 'fs/promises';
 import * as os from 'os';
 import * as path from 'path';
+import type { Logger } from '../logger';
 import type { ReadingWidth, ThemePreset, VsCodeColorThemeKind } from '../types';
+
+export const DEFAULT_MAX_INLINE_IMAGE_BYTES = 5 * 1024 * 1024; // 5 MB safety cap per image
 
 export interface SelfContainedHtmlOptions {
   title: string;
@@ -13,7 +16,25 @@ export interface SelfContainedHtmlOptions {
   customCss: string;
   extensionDistDir: string;
   forPrint?: boolean;
+  /** Map from webview-resolved img src (or raw relative path) -> absolute local filesystem path */
+  localImageMap?: ReadonlyMap<string, string>;
+  maxInlineImageBytes?: number;
+  logger?: Logger;
 }
+
+const MIME_BY_EXT: Record<string, string> = {
+  '.png': 'image/png',
+  '.jpg': 'image/jpeg',
+  '.jpeg': 'image/jpeg',
+  '.gif': 'image/gif',
+  '.webp': 'image/webp',
+  '.svg': 'image/svg+xml',
+  '.avif': 'image/avif',
+  '.bmp': 'image/bmp',
+  '.ico': 'image/x-icon',
+};
+
+const cachedStaticCss = new Map<string, { baseCss: string; katexCss: string }>();
 
 function escapeHtml(value: string): string {
   return value
@@ -23,36 +44,164 @@ function escapeHtml(value: string): string {
     .replace(/"/g, '&quot;');
 }
 
-function inlineKatexCssWithFonts(katexDir: string): string {
+export function sanitizeStyleTagContent(css: string): string {
+  return css.replace(/<\/style/gi, '<\\/style');
+}
+
+async function fileExists(targetPath: string): Promise<boolean> {
+  try {
+    await fs.access(targetPath);
+    return true;
+  } catch {
+    return false;
+  }
+}
+
+async function inlineKatexCssWithFonts(katexDir: string): Promise<string> {
   const cssPath = path.join(katexDir, 'katex.min.css');
-  if (!fs.existsSync(cssPath)) {
+  if (!(await fileExists(cssPath))) {
     return '';
   }
-  const rawCss = fs.readFileSync(cssPath, 'utf8');
-  const fontsDir = path.join(katexDir, 'fonts');
 
-  // Inline .woff2 font files as data URIs and drop legacy .woff/.ttf fallbacks for compactness
-  return rawCss.replace(
-    /url\(fonts\/([^)]+)\)/g,
-    (match, fontFile: string) => {
-      const cleanName = fontFile.replace(/['"]/g, '');
-      if (!cleanName.endsWith('.woff2')) {
-        return match;
+  const rawCss = await fs.readFile(cssPath, 'utf8');
+  const fontsDir = path.join(katexDir, 'fonts');
+  const fontUrlRe = /url\(fonts\/([^)]+)\)/g;
+
+  const uniqueFiles = new Set<string>();
+  let match: RegExpExecArray | null;
+  while ((match = fontUrlRe.exec(rawCss)) !== null) {
+    const cleanName = match[1].replace(/['"]/g, '');
+    if (cleanName.endsWith('.woff2')) {
+      uniqueFiles.add(cleanName);
+    }
+  }
+
+  const encodedFonts = new Map<string, string>();
+  await Promise.all(
+    Array.from(uniqueFiles).map(async (fontFile) => {
+      const fullPath = path.join(fontsDir, fontFile);
+      try {
+        const buf = await fs.readFile(fullPath);
+        encodedFonts.set(fontFile, `url(data:font/woff2;base64,${buf.toString('base64')})`);
+      } catch {
+        // Ignore missing font
       }
-      const fullPath = path.join(fontsDir, cleanName);
-      if (!fs.existsSync(fullPath)) {
-        return match;
+    })
+  );
+
+  return rawCss.replace(fontUrlRe, (fullMatch, fontFile: string) => {
+    const cleanName = fontFile.replace(/['"]/g, '');
+    return encodedFonts.get(cleanName) ?? fullMatch;
+  });
+}
+
+async function loadStaticExportStyles(
+  extensionDistDir: string
+): Promise<{ baseCss: string; katexCss: string }> {
+  const cached = cachedStaticCss.get(extensionDistDir);
+  if (cached) {
+    return cached;
+  }
+
+  const stylesPath = path.join(extensionDistDir, 'webview.css');
+  const [baseCss, katexCss] = await Promise.all([
+    (await fileExists(stylesPath)) ? fs.readFile(stylesPath, 'utf8') : Promise.resolve(''),
+    inlineKatexCssWithFonts(path.join(extensionDistDir, 'katex')),
+  ]);
+
+  const result = { baseCss, katexCss };
+  cachedStaticCss.set(extensionDistDir, result);
+  return result;
+}
+
+/**
+ * Replaces local image `src` URLs (matched via `localImageMap`) with inline base64 data URIs
+ * up to `maxBytes` per file so exported HTML remains 100% self-contained offline.
+ */
+export async function inlineLocalImages(
+  articleHtml: string,
+  localImageMap: ReadonlyMap<string, string>,
+  maxBytes = DEFAULT_MAX_INLINE_IMAGE_BYTES,
+  logger?: Logger
+): Promise<string> {
+  if (localImageMap.size === 0) {
+    return articleHtml;
+  }
+
+  const imgSrcRe = /(<img\b[^>]*?\bsrc\s*=\s*)(?:"([^"]+)"|'([^']+)')/gi;
+  const matchedSources = new Set<string>();
+  let m: RegExpExecArray | null;
+  while ((m = imgSrcRe.exec(articleHtml)) !== null) {
+    const src = (m[2] ?? m[3] ?? '').replace(/&amp;/g, '&');
+    if (localImageMap.has(src)) {
+      matchedSources.add(src);
+    }
+  }
+
+  if (matchedSources.size === 0) {
+    return articleHtml;
+  }
+
+  const dataUriBySrc = new Map<string, string>();
+  await Promise.all(
+    Array.from(matchedSources).map(async (src) => {
+      const fsPath = localImageMap.get(src);
+      if (!fsPath) {
+        return;
       }
-      const b64 = fs.readFileSync(fullPath).toString('base64');
-      return `url(data:font/woff2;base64,${b64})`;
+      const ext = path.extname(fsPath).toLowerCase();
+      const mime = MIME_BY_EXT[ext];
+      if (!mime) {
+        logger?.warn(`Export: unsupported local image extension skipped (${path.basename(fsPath)})`);
+        return;
+      }
+      try {
+        const stat = await fs.stat(fsPath);
+        if (!stat.isFile()) {
+          return;
+        }
+        if (stat.size > maxBytes) {
+          logger?.warn(
+            `Export: skipped inlining ${path.basename(fsPath)} (${(stat.size / (1024 * 1024)).toFixed(1)} MB exceeds ${(maxBytes / (1024 * 1024)).toFixed(1)} MB cap)`
+          );
+          return;
+        }
+        const buf = await fs.readFile(fsPath);
+        dataUriBySrc.set(src, `data:${mime};base64,${buf.toString('base64')}`);
+      } catch (err) {
+        logger?.warn(`Export: failed to read local image ${fsPath}: ${String(err)}`);
+      }
+    })
+  );
+
+  if (dataUriBySrc.size === 0) {
+    return articleHtml;
+  }
+
+  return articleHtml.replace(
+    imgSrcRe,
+    (fullMatch, prefix: string, doubleVal?: string, singleVal?: string) => {
+      const rawSrc = (doubleVal ?? singleVal ?? '').replace(/&amp;/g, '&');
+      const dataUri = dataUriBySrc.get(rawSrc);
+      if (!dataUri) {
+        return fullMatch;
+      }
+      return `${prefix}"${dataUri}"`;
     }
   );
 }
 
-export function buildSelfContainedHtml(opts: SelfContainedHtmlOptions): string {
-  const stylesPath = path.join(opts.extensionDistDir, 'webview.css');
-  const baseCss = fs.existsSync(stylesPath) ? fs.readFileSync(stylesPath, 'utf8') : '';
-  const katexCss = inlineKatexCssWithFonts(path.join(opts.extensionDistDir, 'katex'));
+export async function buildSelfContainedHtml(opts: SelfContainedHtmlOptions): Promise<string> {
+  const { baseCss, katexCss } = await loadStaticExportStyles(opts.extensionDistDir);
+
+  const inlinedArticleHtml = opts.localImageMap
+    ? await inlineLocalImages(
+        opts.articleHtml,
+        opts.localImageMap,
+        opts.maxInlineImageBytes ?? DEFAULT_MAX_INLINE_IMAGE_BYTES,
+        opts.logger
+      )
+    : opts.articleHtml;
 
   const fontSizeOverride =
     typeof opts.fontSize === 'number' && Number.isFinite(opts.fontSize)
@@ -78,6 +227,7 @@ html, body {
 }
 `;
 
+  const safeCustomCss = opts.customCss ? sanitizeStyleTagContent(opts.customCss) : '';
   const printTriggerScript = opts.forPrint
     ? `<script>window.addEventListener('load', function () { setTimeout(function () { window.print(); }, 250); });</script>`
     : '';
@@ -91,11 +241,11 @@ html, body {
   <style>${katexCss}</style>
   <style>${baseCss}</style>
   <style>${exportOverrides}</style>
-  ${opts.customCss ? `<style>${opts.customCss}</style>` : ''}
+  ${safeCustomCss ? `<style>${safeCustomCss}</style>` : ''}
 </head>
 <body data-theme-preset="${escapeHtml(opts.theme)}" data-reading-width="${escapeHtml(opts.readingWidth)}" data-color-kind="${escapeHtml(opts.colorThemeKind)}">
   <main class="md-export-container">
-    ${opts.articleHtml}
+    ${inlinedArticleHtml}
   </main>
   ${printTriggerScript}
 </body>
@@ -103,9 +253,9 @@ html, body {
 `;
 }
 
-export function writeTempPrintHtml(fileName: string, html: string): string {
+export async function writeTempPrintHtml(fileName: string, html: string): Promise<string> {
   const safeBase = fileName.replace(/[^a-zA-Z0-9._-]/g, '_').replace(/\.[^.]+$/, '') || 'mddeck';
   const outPath = path.join(os.tmpdir(), `mddeck-print-${safeBase}-${Date.now()}.html`);
-  fs.writeFileSync(outPath, html, 'utf8');
+  await fs.writeFile(outPath, html, 'utf8');
   return outPath;
 }

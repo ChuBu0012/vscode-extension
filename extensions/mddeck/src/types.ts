@@ -7,11 +7,13 @@ export interface DocumentStats {
   readingTimeMinutes: number;
 }
 
-export interface MDDeckConfig {
+export interface MarkDeckConfig {
   theme: ThemePreset;
   readingWidth: ReadingWidth;
   fontSize: number;
+  codeWordWrap: boolean;
   scrollSync: boolean;
+  openInNewTab: boolean;
   autoOpen: boolean;
   showHeader: boolean;
   allowRemoteImages: boolean;
@@ -51,9 +53,17 @@ export interface RenderResult {
 
 export interface RenderOptions {
   isWorkspaceTrusted: boolean;
-  trustedIframeHosts: string[];
+  trustedIframeHosts: readonly string[];
   allowRemoteImages: boolean;
+  isReadOnly?: boolean;
+  codeWordWrap?: boolean;
   resolveImageUri?: (rawSrc: string) => string;
+}
+
+export interface SerializedPreviewState {
+  documentUri: string;
+  pinned: boolean;
+  scrollSync: boolean;
 }
 
 export type HostToWebviewMessage =
@@ -70,10 +80,13 @@ export type HostToWebviewMessage =
         theme: ThemePreset;
         readingWidth: ReadingWidth;
         fontSize: number;
+        codeWordWrap: boolean;
         scrollSync: boolean;
         pinned: boolean;
+        isReadOnly: boolean;
         tocOpen: boolean;
         restoreScrollTop: number | null;
+        pendingAnchor: string | null;
         showHeader: boolean;
         colorThemeKind: VsCodeColorThemeKind;
         isWorkspaceTrusted: boolean;
@@ -87,6 +100,10 @@ export type HostToWebviewMessage =
       line: number;
     }
   | {
+      type: 'scrollToAnchor';
+      anchor: string;
+    }
+  | {
       type: 'toggleToc';
     }
   | {
@@ -97,6 +114,7 @@ export type HostToWebviewMessage =
         theme?: ThemePreset;
         readingWidth?: ReadingWidth;
         fontSize?: number;
+        codeWordWrap?: boolean;
         showHeader?: boolean;
         colorThemeKind?: VsCodeColorThemeKind;
         customCss?: string;
@@ -112,6 +130,7 @@ export type WebviewToHostMessage =
   | { type: 'ready' }
   | { type: 'revealLine'; line: number }
   | { type: 'jumpToLine'; line: number }
+  | { type: 'openSource' }
   | { type: 'saveScrollPosition'; scrollTop: number }
   | { type: 'setTocOpen'; open: boolean }
   | { type: 'toggleTask'; line: number; checked: boolean }

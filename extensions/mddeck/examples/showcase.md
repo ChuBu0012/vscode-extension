@@ -1,7 +1,7 @@
 ---
 title: MDDeck Feature Showcase
 author: pornput.s
-version: 0.1.0
+version: 0.3.0
 status: Ready
 date: 2026-12-25
 tags:
@@ -221,8 +221,14 @@ mindmap
 
 ## 6. Math & LaTeX (KaTeX Offline)
 
-- Inline math: Euler's identity $e^{i\pi} + 1 = 0$, quadratic roots $x = \frac{-b \pm \sqrt{b^2 - 4ac}}{2a}$
+- Inline math: Euler's identity $e^{i\pi} + 1 = 0$, quadratic roots \(x = \frac{-b \pm \sqrt{b^2 - 4ac}}{2a}\)
 - Currency safety check (ต้องไม่ถูกแปลงเป็นสมการ): ราคา \$100 และ \$250 หรือ $5 + $10
+
+LaTeX Bracket Display Block (`\[ ... \]`):
+
+\[
+\sum_{k=1}^{n} k = \frac{n(n+1)}{2}
+\]
 
 Gaussian Integral:
 
@@ -250,9 +256,9 @@ $$
 
 ---
 
-## 7. Code Blocks (Highlight.js + Filename + Copy)
+## 7. Code Blocks (Highlight.js + Filename + Line Highlight `{1,3-5}` + Wrap + Copy)
 
-```typescript title="src/markdown/taskListPlugin.ts"
+```typescript title="src/markdown/taskListPlugin.ts" {2,6-7}
 export function toggleTaskLine(lineText: string, checked: boolean): string | null {
   const match = lineText.match(/^(\s*(?:[-*+]|\d+[.)])\s+\[)([ xX])(\]\s+.*)$/);
   if (!match) {

@@ -1,16 +1,19 @@
 import * as vscode from 'vscode';
 import { getMDDeckConfig } from '../config';
+import type { Logger } from '../logger';
 import type { MDDeckStateStore } from '../storage/stateStore';
+import type { SerializedPreviewState } from '../types';
 import { MDDeckPreviewPanel } from './previewPanel';
 
-export class MDDeckPreviewManager implements vscode.Disposable {
+export class MDDeckPreviewManager implements vscode.WebviewPanelSerializer, vscode.Disposable {
   private activePanel: MDDeckPreviewPanel | null = null;
   private readonly pinnedPanels = new Set<MDDeckPreviewPanel>();
   private readonly disposables: vscode.Disposable[] = [];
 
   constructor(
     private readonly extensionUri: vscode.Uri,
-    private readonly stateStore: MDDeckStateStore
+    private readonly stateStore: MDDeckStateStore,
+    private readonly logger: Logger
   ) {
     this.disposables.push(
       vscode.window.onDidChangeActiveTextEditor((editor) => this.handleActiveEditorChange(editor)),
@@ -32,11 +35,61 @@ export class MDDeckPreviewManager implements vscode.Disposable {
     );
   }
 
+  public async deserializeWebviewPanel(
+    webviewPanel: vscode.WebviewPanel,
+    state: unknown
+  ): Promise<void> {
+    const parsed = this.parseSerializedState(state);
+    if (!parsed?.documentUri) {
+      this.logger.warn('Could not restore preview panel: missing serialized documentUri');
+      webviewPanel.dispose();
+      return;
+    }
+
+    try {
+      const targetUri = vscode.Uri.parse(parsed.documentUri);
+      const doc = await vscode.workspace.openTextDocument(targetUri);
+      const restored = new MDDeckPreviewPanel(
+        this.extensionUri,
+        doc,
+        webviewPanel.viewColumn ?? vscode.ViewColumn.Active,
+        this.stateStore,
+        this.logger,
+        {
+          onDidDispose: (panel) => this.handlePanelDisposed(panel),
+          onPinStateChanged: (panel, pinned) => this.handlePinChanged(panel, pinned),
+        },
+        {
+          existingPanel: webviewPanel,
+          initialState: parsed,
+        }
+      );
+
+      if (restored.isPinned || this.activePanel !== null) {
+        this.pinnedPanels.add(restored);
+      } else {
+        this.activePanel = restored;
+      }
+      this.logger.info(`Restored preview panel for ${parsed.documentUri}`);
+    } catch (err) {
+      this.logger.warn(
+        `Skipped restoring preview for missing/unreadable document "${parsed.documentUri}": ${String(err)}`
+      );
+      webviewPanel.dispose();
+    }
+  }
+
   public async openPreview(viewColumn: vscode.ViewColumn, targetUri?: vscode.Uri): Promise<void> {
     let doc: vscode.TextDocument | undefined;
 
     if (targetUri instanceof vscode.Uri) {
-      doc = await vscode.workspace.openTextDocument(targetUri);
+      try {
+        doc = await vscode.workspace.openTextDocument(targetUri);
+      } catch (err) {
+        this.logger.error(`Failed to open document ${targetUri.toString()}`, err);
+        vscode.window.setStatusBarMessage('MDDeck: Unable to open target file', 3000);
+        return;
+      }
     } else {
       const editor = vscode.window.activeTextEditor;
       if (editor && editor.document.languageId === 'markdown') {
@@ -49,7 +102,6 @@ export class MDDeckPreviewManager implements vscode.Disposable {
       return;
     }
 
-    // If an unpinned active panel already exists, reuse and reveal it
     if (this.activePanel) {
       this.activePanel.setDocument(doc);
       this.activePanel.reveal(viewColumn);
@@ -61,6 +113,7 @@ export class MDDeckPreviewManager implements vscode.Disposable {
       doc,
       viewColumn,
       this.stateStore,
+      this.logger,
       {
         onDidDispose: (panel) => this.handlePanelDisposed(panel),
         onPinStateChanged: (panel, pinned) => this.handlePinChanged(panel, pinned),
@@ -100,6 +153,18 @@ export class MDDeckPreviewManager implements vscode.Disposable {
     }
   }
 
+  private parseSerializedState(state: unknown): Partial<SerializedPreviewState> | null {
+    if (!state || typeof state !== 'object') {
+      return null;
+    }
+    const obj = state as Record<string, unknown>;
+    return {
+      documentUri: typeof obj.documentUri === 'string' ? obj.documentUri : undefined,
+      pinned: typeof obj.pinned === 'boolean' ? obj.pinned : false,
+      scrollSync: typeof obj.scrollSync === 'boolean' ? obj.scrollSync : undefined,
+    };
+  }
+
   private getAllPanels(): MDDeckPreviewPanel[] {
     const list: MDDeckPreviewPanel[] = [];
     if (this.activePanel) {
@@ -136,7 +201,6 @@ export class MDDeckPreviewManager implements vscode.Disposable {
     } else {
       this.pinnedPanels.delete(panel);
       if (this.activePanel && this.activePanel !== panel) {
-        // Keep previous active panel pinned or replace active slot
         this.activePanel.dispose();
       }
       this.activePanel = panel;
@@ -155,7 +219,7 @@ export class MDDeckPreviewManager implements vscode.Disposable {
 
     const cfg = getMDDeckConfig();
     if (cfg.autoOpen) {
-      this.openPreview(vscode.ViewColumn.Beside);
+      void this.openPreview(vscode.ViewColumn.Beside);
     }
   }
 
@@ -178,7 +242,7 @@ export class MDDeckPreviewManager implements vscode.Disposable {
     const uriStr = doc.uri.toString();
     for (const panel of this.getAllPanels()) {
       if (panel.documentUri.toString() === uriStr) {
-        panel.renderNow();
+        void panel.renderNow();
       }
     }
   }
@@ -201,7 +265,7 @@ export class MDDeckPreviewManager implements vscode.Disposable {
 
   private broadcastEnvChange(rebuildShell: boolean): void {
     for (const panel of this.getAllPanels()) {
-      panel.handleEnvironmentChanged(rebuildShell);
+      void panel.handleEnvironmentChanged(rebuildShell);
     }
   }
 }

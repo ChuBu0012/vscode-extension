@@ -1,19 +1,37 @@
 import { describe, expect, it } from 'bun:test';
 import * as fs from 'fs';
+import * as os from 'os';
 import * as path from 'path';
+import {
+  buildSelfContainedHtml,
+  inlineLocalImages,
+  sanitizeStyleTagContent,
+} from '../src/export/htmlExporter';
 import { extractFrontmatter } from '../src/markdown/frontmatter';
-import { renderMarkdown } from '../src/markdown/renderer';
+import { parseHighlightLines, renderMarkdown } from '../src/markdown/renderer';
 import { buildWebviewCsp, isTrustedIframeUrl, sanitizeHostHtml } from '../src/markdown/security';
 import { slugifyHeading } from '../src/markdown/sourceMapPlugin';
-import { toggleTaskLine } from '../src/markdown/taskListPlugin';
-import { buildSelfContainedHtml } from '../src/export/htmlExporter';
 import { computeDocumentStats } from '../src/markdown/stats';
+import { toggleTaskLine } from '../src/markdown/taskListPlugin';
+import { MAX_FILE_ENTRIES, MDDeckStateStore, type MementoLike } from '../src/storage/stateStore';
 
 const DEFAULT_OPTS = {
   isWorkspaceTrusted: true,
   trustedIframeHosts: ['www.youtube.com', 'codepen.io'],
   allowRemoteImages: true,
 };
+
+function createMemoryMemento(): MementoLike {
+  const store = new Map<string, unknown>();
+  return {
+    get<T>(key: string): T | undefined {
+      return store.get(key) as T | undefined;
+    },
+    async update(key: string, value: unknown): Promise<void> {
+      store.set(key, value);
+    },
+  };
+}
 
 describe('Frontmatter extraction', () => {
   it('parses YAML frontmatter and calculates exact line offset', () => {
@@ -82,7 +100,7 @@ describe('Markdown rendering pipeline', () => {
     expect(res.frontmatter?.format).toBe('yaml');
     expect(res.toc.length).toBe(1);
     expect(res.toc[0].text).toBe('หัวข้อหลัก');
-    expect(res.toc[0].line).toBe(3); // 0-based line after 3-line frontmatter
+    expect(res.toc[0].line).toBe(3);
     expect(res.mermaidCount).toBe(1);
 
     expect(res.html).toContain('<sub>2</sub>');
@@ -95,7 +113,59 @@ describe('Markdown rendering pipeline', () => {
     expect(res.html).toContain('Custom Tip');
     expect(res.html).toContain('class="md-task-checkbox"');
     expect(res.html).toContain('demo.ts · ts');
+    expect(res.html).toContain('data-action="code-wrap"');
+    expect(res.html).toContain('data-copy-anchor="หัวข้อหลัก"');
     expect(res.html).toContain('class="md-mermaid-card"');
+  });
+
+  it('supports LaTeX \\(...\\) inline and \\[...\\] display math delimiters', () => {
+    const md = [
+      'Inline \\(E = mc^2\\) and single-line \\[a + b = c\\].',
+      '',
+      '\\[',
+      '\\sum_{k=1}^{n} k = \\frac{n(n+1)}{2}',
+      '\\]',
+    ].join('\n');
+
+    const res = renderMarkdown(md, DEFAULT_OPTS);
+    expect(res.html).toContain('class="md-math-inline"');
+    expect(res.html).toContain('class="md-math-block"');
+    expect(res.html).toContain('class="katex"');
+    expect(res.html).not.toContain('\\(E = mc^2\\)');
+  });
+
+  it('supports code line highlighting {1,3-5} and default codeWordWrap', () => {
+    expect(Array.from(parseHighlightLines('ts {1,3-5}'))).toEqual([1, 3, 4, 5]);
+    expect(Array.from(parseHighlightLines('js{2}'))).toEqual([2]);
+
+    const md = [
+      '```ts {2,4-5}',
+      'const a = 1;',
+      'const b = 2;',
+      'const c = 3;',
+      'const d = 4;',
+      'const e = 5;',
+      '```',
+    ].join('\n');
+
+    const res = renderMarkdown(md, { ...DEFAULT_OPTS, codeWordWrap: true });
+    expect(res.html).toContain('md-code-wrapped');
+    expect(res.html).toContain('md-code-has-hl');
+    const hlMatches = res.html.match(/md-code-line-hl/g) ?? [];
+    expect(hlMatches.length).toBe(3);
+  });
+
+  it('disables task checkboxes when document is read-only', () => {
+    const res = renderMarkdown('- [ ] Read-only item', { ...DEFAULT_OPTS, isReadOnly: true });
+    expect(res.html).toContain('class="md-task-checkbox"');
+    expect(res.html).toContain(' disabled');
+  });
+
+  it('keeps cached MarkdownIt singleton stateless across consecutive renders', () => {
+    const first = renderMarkdown('# Intro\n\n# Intro', DEFAULT_OPTS);
+    const second = renderMarkdown('# Intro', DEFAULT_OPTS);
+    expect(first.toc.map((t) => t.id)).toEqual(['intro', 'intro-1']);
+    expect(second.toc.map((t) => t.id)).toEqual(['intro']);
   });
 
   it('toggles task list lines cleanly without disturbing indentation or markers', () => {
@@ -194,8 +264,24 @@ describe('Security & Workspace Trust', () => {
   });
 });
 
+describe('Per-file StateStore (LRU)', () => {
+  it('persists per-file state and evicts oldest entries past MAX_FILE_ENTRIES', async () => {
+    const store = new MDDeckStateStore(createMemoryMemento());
+    for (let i = 0; i < MAX_FILE_ENTRIES + 5; i += 1) {
+      await store.updateFileState(`file:///doc-${i}.md`, { tocOpen: i % 2 === 0, scrollTop: i * 10 }, 1000 + i);
+    }
+
+    // Oldest 5 entries should be evicted
+    expect(store.getFileState('file:///doc-0.md')).toBeUndefined();
+    expect(store.getFileState('file:///doc-4.md')).toBeUndefined();
+    // Newest entry should be retained accurately
+    const latest = store.getFileState(`file:///doc-${MAX_FILE_ENTRIES + 4}.md`);
+    expect(latest?.scrollTop).toBe((MAX_FILE_ENTRIES + 4) * 10);
+  });
+});
+
 describe('Showcase & Self-Contained HTML Export', () => {
-  it('renders examples/showcase.md completely and produces self-contained HTML', () => {
+  it('renders examples/showcase.md completely and produces self-contained HTML', async () => {
     const showcasePath = path.join(__dirname, '..', 'examples', 'showcase.md');
     const distDir = path.join(__dirname, '..', 'dist');
     const markdown = fs.readFileSync(showcasePath, 'utf8');
@@ -209,30 +295,54 @@ describe('Showcase & Self-Contained HTML Export', () => {
     expect(res.html).toContain('md-task-checkbox');
     expect(res.html).toContain('class="katex"');
     expect(res.html).toContain('md-embed-blocked');
+    expect(res.html).toContain('md-code-line-hl');
 
-    const exported = buildSelfContainedHtml({
+    const exported = await buildSelfContainedHtml({
       title: 'Showcase',
       articleHtml: res.html,
       theme: 'native',
       readingWidth: 'normal',
       fontSize: 17,
       colorThemeKind: 'dark',
-      customCss: '',
+      customCss: 'body { color: red; }</style><script>evil()</script>',
       extensionDistDir: distDir,
     });
     expect(exported).toContain('<!DOCTYPE html>');
     expect(exported).toContain('data-theme-preset="native"');
     expect(exported).toContain('--md-body-size: 17px;');
     expect(exported).toContain('MDDeck Feature Showcase');
+    expect(exported).not.toContain('</style><script>evil()');
+    expect(sanitizeStyleTagContent('</STYLE>')).toBe('<\\/style>');
     expect(res.stats.wordCount).toBeGreaterThan(100);
     expect(res.stats.readingTimeMinutes).toBeGreaterThanOrEqual(1);
+  });
+
+  it('inlines local images as base64 data URIs and respects max size cap', async () => {
+    const tmpImg = path.join(os.tmpdir(), `mddeck-test-${Date.now()}.png`);
+    const sampleBytes = Buffer.from([0x89, 0x50, 0x4e, 0x47, 0x0d, 0x0a, 0x1a, 0x0a]);
+    fs.writeFileSync(tmpImg, sampleBytes);
+
+    try {
+      const fakeWebviewUri = 'https://file+.vscode-resource.vscode-cdn.net/tmp/test.png';
+      const html = `<p><img src="${fakeWebviewUri}" alt="demo"></p>`;
+      const map = new Map([[fakeWebviewUri, tmpImg]]);
+
+      const inlined = await inlineLocalImages(html, map, 1024);
+      expect(inlined).toContain(`src="data:image/png;base64,${sampleBytes.toString('base64')}"`);
+
+      // When size exceeds cap, leave original src untouched
+      const skipped = await inlineLocalImages(html, map, 2);
+      expect(skipped).toContain(`src="${fakeWebviewUri}"`);
+    } finally {
+      fs.rmSync(tmpImg, { force: true });
+    }
   });
 });
 
 describe('Document stats (Thai + English)', () => {
   it('counts Thai and English words while excluding code, mermaid, and display math', () => {
     const md = [
-      'สวัสดีครับ Hello world from MDDeck',
+      'สวัสดีครับ Hello world from MDDeck \\(a+b\\)',
       '',
       '```ts',
       'const ignored = 12345;',
@@ -243,13 +353,12 @@ describe('Document stats (Thai + English)', () => {
       '  A --> B',
       '```',
       '',
-      '$$',
+      '\\[',
       '\\int_0^1 x^2 dx',
-      '$$',
+      '\\]',
     ].join('\n');
 
     const stats = computeDocumentStats(md);
-    // Thai ("สวัสดี", "ครับ") + English ("Hello", "world", "from", "MDDeck")
     expect(stats.wordCount).toBeGreaterThanOrEqual(5);
     expect(stats.wordCount).toBeLessThanOrEqual(8);
     expect(stats.readingTimeMinutes).toBe(1);

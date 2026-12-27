@@ -9,7 +9,7 @@ const wordSegmenter: Intl.Segmenter | null =
 
 /**
  * Computes word count and reading time for prose content (Thai + English),
- * excluding fenced code blocks, Mermaid diagrams, display math, and raw HTML tags.
+ * excluding fenced code blocks, Mermaid diagrams, LaTeX math, and raw HTML tags.
  */
 export function computeDocumentStats(markdownBody: string): DocumentStats {
   let text = markdownBody;
@@ -18,8 +18,9 @@ export function computeDocumentStats(markdownBody: string): DocumentStats {
   text = text.replace(/```[\s\S]*?```/g, ' ');
   text = text.replace(/~~~[\s\S]*?~~~/g, ' ');
 
-  // Strip display math blocks
+  // Strip display math blocks ($$...$$ and \[...\])
   text = text.replace(/\$\$[\s\S]*?\$\$/g, ' ');
+  text = text.replace(/\\\[[\s\S]*?\\\]/g, ' ');
 
   // Strip HTML comments and tags
   text = text.replace(/<!--[\s\S]*?-->/g, ' ');
@@ -35,8 +36,9 @@ export function computeDocumentStats(markdownBody: string): DocumentStats {
   // Strip inline code markers while keeping text
   text = text.replace(/`([^`]*)`/g, '$1');
 
-  // Strip inline math delimiters
+  // Strip inline math delimiters ($...$ and \(...\))
   text = text.replace(/\$[^$\n]+\$/g, ' ');
+  text = text.replace(/\\\([^)\n]+\\\)/g, ' ');
 
   // Strip footnote markers, alert markers, and container fences
   text = text.replace(/\[\^[^\]]+\]/g, ' ');

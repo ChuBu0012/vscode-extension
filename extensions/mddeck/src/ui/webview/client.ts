@@ -1,14 +1,23 @@
 import DOMPurify from 'dompurify';
 import type {
-  DocumentStats,
   FrontmatterData,
   HostToWebviewMessage,
   ReadingWidth,
+  SerializedPreviewState,
   ThemePreset,
-  TocItem,
   VsCodeColorThemeKind,
   WebviewToHostMessage,
 } from '../../types';
+import { UnifiedLightbox } from './lightbox';
+import { MermaidRenderer } from './mermaidRenderer';
+import { ScrollSyncController } from './scrollSync';
+import { TocController } from './toc';
+import {
+  copyRichTextToClipboard,
+  copyTextToClipboard,
+  decodeBase64Utf8,
+  escapeHtml,
+} from './utils';
 
 interface VsCodeApi {
   postMessage(message: WebviewToHostMessage): void;
@@ -16,74 +25,47 @@ interface VsCodeApi {
   setState<T>(state: T): void;
 }
 
-interface MermaidApi {
-  initialize(config: Record<string, unknown>): void;
-  render(id: string, definition: string): Promise<{ svg: string }>;
-}
-
 declare function acquireVsCodeApi(): VsCodeApi;
-declare global {
-  interface Window {
-    mermaid?: MermaidApi;
-  }
-}
 
-interface PersistedViewState {
+interface PersistedWebviewState extends Partial<SerializedPreviewState> {
   tocOpen?: boolean;
 }
 
 const vscode = acquireVsCodeApi();
-const persisted = vscode.getState<PersistedViewState>() ?? {};
+const persisted = vscode.getState<PersistedWebviewState>() ?? {};
 
 const DEFAULT_FONT_SIZE = 15.5;
 const MIN_FONT_SIZE = 12;
 const MAX_FONT_SIZE = 22;
 const FONT_SIZE_STEP = 0.5;
+const MIN_LIGHTBOX_IMG_PX = 48;
 
 // App state
-let currentDocumentUri = '';
+let currentDocumentUri = persisted.documentUri ?? '';
 let currentTheme: ThemePreset = 'native';
 let currentWidth: ReadingWidth = 'normal';
 let currentFontSize = DEFAULT_FONT_SIZE;
-let currentScrollSync = true;
-let currentPinned = false;
+let currentCodeWordWrap = false;
+let currentScrollSync = persisted.scrollSync ?? true;
+let currentPinned = persisted.pinned ?? false;
+let currentIsReadOnly = false;
 let currentShowHeader = true;
 let currentColorKind: VsCodeColorThemeKind = 'dark';
 let currentIsTrusted = false;
 let currentTrustedHosts: string[] = [];
 let currentFileName = 'Markdown';
-let currentToc: TocItem[] = [];
 let tocOpen = Boolean(persisted.tocOpen);
 let lastRenderVersion = 0;
 
-// Scroll sync & persistence timers
-let suppressOutgoingScrollUntil = 0;
+// Scroll timers
 let scrollRafId: number | null = null;
 let saveScrollTimer: number | null = null;
-
-// Mermaid SVG cache keyed by `${mermaidTheme}:${hash}`
-const mermaidSvgCache = new Map<string, string>();
-let mermaidRenderCounter = 0;
-let lastMermaidTheme = '';
-
-// Lightbox state
-let lightboxScale = 1;
-let lightboxFitScale = 1;
-let lightboxBaseWidth = 600;
-let lightboxBaseHeight = 400;
-let lightboxPanX = 0;
-let lightboxPanY = 0;
-let lightboxDragging = false;
-let lightboxDragStartX = 0;
-let lightboxDragStartY = 0;
-let lightboxActiveSvg = '';
-let lightboxActiveSource = '';
-let lightboxShowingSource = false;
 
 // DOM refs
 const appEl = document.getElementById('app') as HTMLDivElement;
 const headerEl = document.getElementById('topbar') as HTMLElement;
 const fileNameEl = document.getElementById('fileName') as HTMLSpanElement;
+const sourceBtn = document.getElementById('sourceBtn') as HTMLButtonElement;
 const tocToggleBtn = document.getElementById('tocToggleBtn') as HTMLButtonElement;
 const tocCountEl = document.getElementById('tocCount') as HTMLSpanElement;
 const pinBtn = document.getElementById('pinBtn') as HTMLButtonElement;
@@ -107,27 +89,6 @@ const articleEl = document.getElementById('article') as HTMLElement;
 const customCssEl = document.getElementById('mddeckCustomCss') as HTMLStyleElement;
 const statusToast = document.getElementById('statusToast') as HTMLDivElement;
 
-// Lightbox DOM refs
-const lightboxEl = document.getElementById('mermaidLightbox') as HTMLDivElement;
-const lightboxViewport = document.getElementById('lightboxViewport') as HTMLDivElement;
-const lightboxCanvas = document.getElementById('lightboxCanvas') as HTMLDivElement;
-const lightboxSourcePre = document.getElementById('lightboxSource') as HTMLPreElement;
-const lightboxZoomLabel = document.getElementById('lightboxZoomLabel') as HTMLSpanElement;
-const lightboxSourceBtn = document.getElementById('lightboxSourceBtn') as HTMLButtonElement;
-
-function decodeBase64Utf8(encoded: string): string {
-  try {
-    const binary = atob(encoded);
-    const bytes = new Uint8Array(binary.length);
-    for (let i = 0; i < binary.length; i += 1) {
-      bytes[i] = binary.charCodeAt(i);
-    }
-    return new TextDecoder().decode(bytes);
-  } catch {
-    return '';
-  }
-}
-
 let toastTimer: number | null = null;
 function showToast(text: string): void {
   statusToast.textContent = text;
@@ -138,6 +99,45 @@ function showToast(text: string): void {
   toastTimer = window.setTimeout(() => {
     statusToast.classList.remove('visible');
   }, 1800);
+}
+
+const mermaidRenderer = new MermaidRenderer();
+const scrollSync = new ScrollSyncController(scrollContainer, articleEl);
+const tocController = new TocController(tocList, tocCountEl, tocStatsEl, scrollContainer);
+const lightbox = new UnifiedLightbox({
+  getColorKind: () => currentColorKind,
+  getFileName: () => currentFileName,
+  showToast,
+  onSavePng: (dataUrl, suggestedName) => {
+    vscode.postMessage({ type: 'savePng', dataUrl, suggestedName });
+  },
+});
+
+function persistWebviewState(): void {
+  vscode.setState<PersistedWebviewState>({
+    documentUri: currentDocumentUri,
+    pinned: currentPinned,
+    scrollSync: currentScrollSync,
+    tocOpen,
+  });
+}
+
+function clampFontSize(size: number): number {
+  const clamped = Math.min(MAX_FONT_SIZE, Math.max(MIN_FONT_SIZE, size));
+  return Math.round(clamped * 2) / 2;
+}
+
+function setFontSize(nextSize: number, persist = true): void {
+  const normalized = clampFontSize(nextSize);
+  if (normalized === currentFontSize && persist) {
+    return;
+  }
+  currentFontSize = normalized;
+  applyAppearance();
+  scrollSync.invalidate();
+  if (persist) {
+    vscode.postMessage({ type: 'setFontSize', fontSize: currentFontSize });
+  }
 }
 
 function isAllowedIframeUrl(rawUrl: string): boolean {
@@ -159,7 +159,6 @@ function isAllowedIframeUrl(rawUrl: string): boolean {
   }
 }
 
-// Configure DOMPurify hook once for iframe allowlist enforcement
 DOMPurify.addHook('uponSanitizeElement', (node) => {
   if (node instanceof HTMLIFrameElement) {
     const src = node.getAttribute('src') ?? '';
@@ -180,13 +179,16 @@ function sanitizeHtmlForWebview(rawHtml: string): string {
       'data-mermaid-hash',
       'data-mermaid-src',
       'data-copy-code',
+      'data-copy-anchor',
       'data-action',
       'target',
       'rel',
       'checked',
+      'disabled',
       'type',
       'aria-label',
       'aria-hidden',
+      'aria-pressed',
       'sandbox',
       'allowfullscreen',
       'referrerpolicy',
@@ -202,38 +204,17 @@ function sanitizeHtmlForWebview(rawHtml: string): string {
   });
 }
 
-function escapeHtml(text: string): string {
-  return text
-    .replace(/&/g, '&amp;')
-    .replace(/</g, '&lt;')
-    .replace(/>/g, '&gt;')
-    .replace(/"/g, '&quot;');
-}
-
-function clampFontSize(size: number): number {
-  const clamped = Math.min(MAX_FONT_SIZE, Math.max(MIN_FONT_SIZE, size));
-  return Math.round(clamped * 2) / 2;
-}
-
-function setFontSize(nextSize: number, persist = true): void {
-  const normalized = clampFontSize(nextSize);
-  if (normalized === currentFontSize && persist) {
-    return;
+function closePopovers(): void {
+  if (!readerPopover.hidden) {
+    readerPopover.hidden = true;
+    readerBtn.classList.remove('active');
+    readerBtn.setAttribute('aria-expanded', 'false');
   }
-  currentFontSize = normalized;
-  applyAppearance();
-  if (persist) {
-    vscode.postMessage({ type: 'setFontSize', fontSize: currentFontSize });
+  if (!exportMenu.hidden) {
+    exportMenu.hidden = true;
+    exportBtn.classList.remove('active');
+    exportBtn.setAttribute('aria-expanded', 'false');
   }
-}
-
-function formatDocumentStats(stats: DocumentStats): string {
-  const wordLabel = stats.wordCount === 1 ? 'word' : 'words';
-  const countText = stats.wordCount.toLocaleString();
-  if (stats.wordCount === 0) {
-    return '0 words · 0 min read';
-  }
-  return `${countText} ${wordLabel} · ${stats.readingTimeMinutes} min read`;
 }
 
 function applyAppearance(): void {
@@ -247,20 +228,39 @@ function applyAppearance(): void {
   tocDrawer.hidden = !tocOpen;
 
   tocToggleBtn.classList.toggle('active', tocOpen);
+  tocToggleBtn.setAttribute('aria-expanded', String(tocOpen));
   pinBtn.classList.toggle('active', currentPinned);
   pinBtn.textContent = currentPinned ? 'Pinned' : 'Pin';
+  pinBtn.setAttribute('aria-pressed', String(currentPinned));
   syncBtn.classList.toggle('active', currentScrollSync);
+  syncBtn.setAttribute('aria-pressed', String(currentScrollSync));
 
   fontSizeValueEl.textContent = `${currentFontSize}px`;
   fontDecBtn.disabled = currentFontSize <= MIN_FONT_SIZE;
   fontIncBtn.disabled = currentFontSize >= MAX_FONT_SIZE;
 
   themeSegmented.querySelectorAll<HTMLButtonElement>('[data-theme-option]').forEach((btn) => {
-    btn.classList.toggle('active', btn.dataset.themeOption === currentTheme);
+    const active = btn.dataset.themeOption === currentTheme;
+    btn.classList.toggle('active', active);
+    btn.setAttribute('aria-pressed', String(active));
   });
   widthSegmented.querySelectorAll<HTMLButtonElement>('[data-width-option]').forEach((btn) => {
-    btn.classList.toggle('active', btn.dataset.widthOption === currentWidth);
+    const active = btn.dataset.widthOption === currentWidth;
+    btn.classList.toggle('active', active);
+    btn.setAttribute('aria-pressed', String(active));
   });
+}
+
+function applyCodeWordWrapToAll(enabled: boolean): void {
+  articleEl.querySelectorAll<HTMLDivElement>('.md-code-block').forEach((block) => {
+    block.classList.toggle('md-code-wrapped', enabled);
+    const btn = block.querySelector<HTMLButtonElement>('[data-action="code-wrap"]');
+    if (btn) {
+      btn.classList.toggle('active', enabled);
+      btn.setAttribute('aria-pressed', String(enabled));
+    }
+  });
+  scrollSync.invalidate();
 }
 
 function renderFrontmatter(frontmatter: FrontmatterData | null): void {
@@ -292,383 +292,47 @@ function renderFrontmatter(frontmatter: FrontmatterData | null): void {
   frontmatterHost.hidden = false;
 }
 
-function renderToc(toc: TocItem[]): void {
-  currentToc = toc;
-  tocCountEl.textContent = String(toc.length);
-  tocCountEl.hidden = toc.length === 0;
-
-  if (toc.length === 0) {
-    tocList.innerHTML = '<li class="md-toc-empty">No headings in document</li>';
-    return;
+function isZoomableImage(img: HTMLImageElement): boolean {
+  if (img.closest('a')) {
+    return false;
   }
-
-  const minLevel = Math.min(...toc.map((item) => item.level));
-  tocList.innerHTML = toc
-    .map((item) => {
-      const indent = Math.max(0, item.level - minLevel);
-      return (
-        `<li class="md-toc-item" style="--toc-depth:${indent}">` +
-        `<button type="button" class="md-toc-link" data-toc-id="${escapeHtml(item.id)}" data-toc-line="${item.line}">` +
-        `${escapeHtml(item.text)}` +
-        `</button>` +
-        `</li>`
-      );
-    })
-    .join('');
+  const rect = img.getBoundingClientRect();
+  const w = rect.width || img.naturalWidth;
+  const h = rect.height || img.naturalHeight;
+  return w >= MIN_LIGHTBOX_IMG_PX && h >= MIN_LIGHTBOX_IMG_PX;
 }
 
-function getMermaidThemeName(): string {
-  return currentColorKind === 'light' ? 'default' : 'dark';
-}
-
-function ensureMermaidInitialized(): string {
-  const mermaidTheme = getMermaidThemeName();
-  if (window.mermaid && lastMermaidTheme !== mermaidTheme) {
-    window.mermaid.initialize({
-      startOnLoad: false,
-      securityLevel: 'strict',
-      theme: mermaidTheme,
-      fontFamily:
-        '-apple-system, BlinkMacSystemFont, "Inter", "Segoe UI", "Noto Sans Thai", sans-serif',
-      flowchart: { useMaxWidth: true, htmlLabels: true },
-      sequence: { useMaxWidth: true },
-      gantt: { useMaxWidth: true },
-    });
-    lastMermaidTheme = mermaidTheme;
-  }
-  return mermaidTheme;
-}
-
-async function renderMermaidDiagrams(expectedVersion: number): Promise<void> {
-  const cards = Array.from(articleEl.querySelectorAll<HTMLDivElement>('.md-mermaid-card'));
-  if (cards.length === 0) {
-    return;
-  }
-  if (!window.mermaid) {
-    for (const card of cards) {
-      const stage = card.querySelector('.md-mermaid-stage');
-      if (stage) {
-        stage.innerHTML = '<div class="md-mermaid-error">Mermaid runtime failed to load.</div>';
+function enhanceArticleImages(): void {
+  articleEl.querySelectorAll<HTMLImageElement>('img').forEach((img) => {
+    const evaluate = () => {
+      const zoomable = isZoomableImage(img);
+      img.classList.toggle('md-img-zoomable', zoomable);
+      if (zoomable && !img.title) {
+        img.title = 'Click to expand image';
       }
-    }
-    return;
-  }
-
-  const mermaidTheme = ensureMermaidInitialized();
-
-  for (const card of cards) {
-    if (expectedVersion !== lastRenderVersion) {
-      return;
-    }
-
-    const hash = card.dataset.mermaidHash ?? '';
-    const encoded = card.dataset.mermaidSrc ?? '';
-    const stage = card.querySelector<HTMLDivElement>('.md-mermaid-stage');
-    if (!stage) {
-      continue;
-    }
-
-    const cacheKey = `${mermaidTheme}:${hash}`;
-    const cachedSvg = mermaidSvgCache.get(cacheKey);
-    if (cachedSvg) {
-      stage.innerHTML = cachedSvg;
-      card.dataset.mermaidStatus = 'ok';
-      continue;
-    }
-
-    const source = decodeBase64Utf8(encoded);
-    if (!source.trim()) {
-      stage.innerHTML = '<div class="md-mermaid-error">Empty Mermaid block.</div>';
-      card.dataset.mermaidStatus = 'error';
-      continue;
-    }
-
-    try {
-      mermaidRenderCounter += 1;
-      const renderId = `md-mermaid-${mermaidRenderCounter}-${hash}`;
-      const result = await window.mermaid.render(renderId, source);
-      if (expectedVersion !== lastRenderVersion) {
-        return;
-      }
-      mermaidSvgCache.set(cacheKey, result.svg);
-      stage.innerHTML = result.svg;
-      card.dataset.mermaidStatus = 'ok';
-    } catch (err) {
-      const message = err instanceof Error ? err.message : String(err);
-      // Clean up any stray Mermaid error SVG appended to document.body
-      document.querySelectorAll('body > [id^="dmd-mermaid-"]').forEach((el) => el.remove());
-      stage.innerHTML =
-        `<div class="md-mermaid-error">` +
-        `<div class="md-mermaid-error-title">Mermaid syntax error</div>` +
-        `<pre class="md-mermaid-error-msg">${escapeHtml(message)}</pre>` +
-        `</div>`;
-      card.dataset.mermaidStatus = 'error';
-    }
-  }
-}
-
-// ---------- Lightbox (Zoom / Pan / SVG / PNG / Source) ----------
-
-function readSvgIntrinsicSize(svgEl: SVGSVGElement): { width: number; height: number } {
-  const vb = svgEl.viewBox?.baseVal;
-  if (vb && vb.width > 0 && vb.height > 0) {
-    return { width: vb.width, height: vb.height };
-  }
-  const viewBoxAttr = svgEl.getAttribute('viewBox');
-  if (viewBoxAttr) {
-    const parts = viewBoxAttr
-      .trim()
-      .split(/[\s,]+/)
-      .map((n) => Number.parseFloat(n));
-    if (parts.length === 4 && parts[2] > 0 && parts[3] > 0) {
-      return { width: parts[2], height: parts[3] };
-    }
-  }
-  const rect = svgEl.getBoundingClientRect();
-  return {
-    width: Math.max(200, Math.round(rect.width || 600)),
-    height: Math.max(120, Math.round(rect.height || 400)),
-  };
-}
-
-function applyLightboxTransform(): void {
-  const svgEl = lightboxCanvas.querySelector<SVGSVGElement>('svg');
-  if (svgEl) {
-    svgEl.style.width = `${Math.round(lightboxBaseWidth * lightboxScale)}px`;
-    svgEl.style.height = `${Math.round(lightboxBaseHeight * lightboxScale)}px`;
-  }
-  lightboxCanvas.style.transform = `translate(${Math.round(lightboxPanX)}px, ${Math.round(lightboxPanY)}px)`;
-  lightboxZoomLabel.textContent = `${Math.round(lightboxScale * 100)}%`;
-}
-
-function resetLightboxView(): void {
-  lightboxScale = lightboxFitScale;
-  lightboxPanX = 0;
-  lightboxPanY = 0;
-  applyLightboxTransform();
-}
-
-function openLightbox(card: HTMLDivElement): void {
-  const stage = card.querySelector<HTMLDivElement>('.md-mermaid-stage');
-  const svgEl = stage?.querySelector<SVGSVGElement>('svg');
-  const source = decodeBase64Utf8(card.dataset.mermaidSrc ?? '');
-
-  if (!svgEl) {
-    showToast('Diagram is not rendered yet');
-    return;
-  }
-
-  lightboxActiveSvg = svgEl.outerHTML;
-  lightboxActiveSource = source;
-  lightboxShowingSource = false;
-
-  lightboxCanvas.innerHTML = lightboxActiveSvg;
-  const clonedSvg = lightboxCanvas.querySelector<SVGSVGElement>('svg');
-  if (clonedSvg) {
-    const intrinsic = readSvgIntrinsicSize(clonedSvg);
-    lightboxBaseWidth = intrinsic.width;
-    lightboxBaseHeight = intrinsic.height;
-    clonedSvg.removeAttribute('width');
-    clonedSvg.removeAttribute('height');
-    clonedSvg.style.maxWidth = 'none';
-    clonedSvg.style.display = 'block';
-  }
-
-  lightboxSourcePre.textContent = source;
-  lightboxSourcePre.hidden = true;
-  lightboxViewport.hidden = false;
-  lightboxSourceBtn.classList.remove('active');
-
-  lightboxEl.hidden = false;
-  document.body.classList.add('lightbox-open');
-
-  // Fit comfortably inside viewport on open while keeping crisp 1:1 for smaller diagrams
-  const vw = Math.max(200, lightboxViewport.clientWidth - 48);
-  const vh = Math.max(200, lightboxViewport.clientHeight - 48);
-  const fitRatio = Math.min(vw / lightboxBaseWidth, vh / lightboxBaseHeight);
-  lightboxFitScale = Math.min(1.25, Math.max(0.25, fitRatio));
-
-  resetLightboxView();
-}
-
-function closeLightbox(): void {
-  lightboxEl.hidden = true;
-  document.body.classList.remove('lightbox-open');
-}
-
-function zoomLightbox(factor: number): void {
-  lightboxScale = Math.min(5, Math.max(0.2, lightboxScale * factor));
-  applyLightboxTransform();
-}
-
-async function copyTextToClipboard(text: string, label: string): Promise<void> {
-  try {
-    await navigator.clipboard.writeText(text);
-    showToast(label);
-  } catch {
-    showToast('Clipboard copy failed');
-  }
-}
-
-function exportLightboxPng(): void {
-  const svgEl = lightboxCanvas.querySelector('svg');
-  if (!svgEl) {
-    showToast('No SVG available to export');
-    return;
-  }
-
-  const clone = svgEl.cloneNode(true) as SVGSVGElement;
-  const width = Math.max(100, Math.ceil(lightboxBaseWidth));
-  const height = Math.max(100, Math.ceil(lightboxBaseHeight));
-  clone.style.width = '';
-  clone.style.height = '';
-
-  clone.setAttribute('xmlns', 'http://www.w3.org/2000/svg');
-  clone.setAttribute('width', String(width));
-  clone.setAttribute('height', String(height));
-
-  const svgString = new XMLSerializer().serializeToString(clone);
-  const svgBase64 = btoa(unescape(encodeURIComponent(svgString)));
-  const imgSrc = `data:image/svg+xml;base64,${svgBase64}`;
-
-  const img = new Image();
-  img.onload = () => {
-    const scale = 2;
-    const canvas = document.createElement('canvas');
-    canvas.width = width * scale;
-    canvas.height = height * scale;
-    const ctx = canvas.getContext('2d');
-    if (!ctx) {
-      showToast('Canvas export unavailable');
-      return;
-    }
-    ctx.fillStyle = currentColorKind === 'light' ? '#ffffff' : '#0e1726';
-    ctx.fillRect(0, 0, canvas.width, canvas.height);
-    ctx.scale(scale, scale);
-    ctx.drawImage(img, 0, 0, width, height);
-
-    const pngDataUrl = canvas.toDataURL('image/png');
-    const baseName = currentFileName.replace(/\.[^.]+$/, '') || 'diagram';
-    vscode.postMessage({
-      type: 'savePng',
-      dataUrl: pngDataUrl,
-      suggestedName: `${baseName}-mermaid.png`,
-    });
-  };
-  img.onerror = () => {
-    showToast('Failed to rasterize SVG to PNG');
-  };
-  img.src = imgSrc;
-}
-
-// ---------- Scroll Sync & TOC Scrollspy ----------
-
-function getLineAnchors(): Array<{ line: number; top: number }> {
-  const containerRect = scrollContainer.getBoundingClientRect();
-  const scrollTop = scrollContainer.scrollTop;
-  const elements = Array.from(articleEl.querySelectorAll<HTMLElement>('[data-line]'));
-  const anchors: Array<{ line: number; top: number }> = [];
-
-  for (const el of elements) {
-    const line = Number.parseInt(el.dataset.line ?? '', 10);
-    if (Number.isNaN(line)) {
-      continue;
-    }
-    const rect = el.getBoundingClientRect();
-    const top = rect.top - containerRect.top + scrollTop;
-    anchors.push({ line, top });
-  }
-
-  anchors.sort((a, b) => a.line - b.line);
-  return anchors;
-}
-
-function scrollToSourceLine(targetLine: number): void {
-  const anchors = getLineAnchors();
-  if (anchors.length === 0) {
-    return;
-  }
-
-  let prev = anchors[0];
-  let next = anchors[anchors.length - 1];
-
-  for (const anchor of anchors) {
-    if (anchor.line <= targetLine) {
-      prev = anchor;
-    }
-    if (anchor.line >= targetLine) {
-      next = anchor;
-      break;
-    }
-  }
-
-  let targetTop = prev.top;
-  if (next.line > prev.line) {
-    const ratio = (targetLine - prev.line) / (next.line - prev.line);
-    targetTop = prev.top + ratio * (next.top - prev.top);
-  }
-
-  suppressOutgoingScrollUntil = Date.now() + 250;
-  scrollContainer.scrollTo({
-    top: Math.max(0, targetTop - 16),
-    behavior: 'auto',
-  });
-  updateTocActiveHeading();
-}
-
-function computeTopVisibleLine(): number | null {
-  const anchors = getLineAnchors();
-  if (anchors.length === 0) {
-    return null;
-  }
-
-  const currentTop = scrollContainer.scrollTop + 20;
-  let prev = anchors[0];
-  let next = anchors[anchors.length - 1];
-
-  for (const anchor of anchors) {
-    if (anchor.top <= currentTop) {
-      prev = anchor;
-    }
-    if (anchor.top >= currentTop) {
-      next = anchor;
-      break;
-    }
-  }
-
-  if (next.top > prev.top) {
-    const ratio = (currentTop - prev.top) / (next.top - prev.top);
-    return Math.round(prev.line + ratio * (next.line - prev.line));
-  }
-  return prev.line;
-}
-
-function updateTocActiveHeading(): void {
-  if (!tocOpen || currentToc.length === 0) {
-    return;
-  }
-  const containerTop = scrollContainer.getBoundingClientRect().top;
-  let activeId = currentToc[0].id;
-
-  for (const item of currentToc) {
-    const heading = document.getElementById(item.id);
-    if (!heading) {
-      continue;
-    }
-    const rect = heading.getBoundingClientRect();
-    if (rect.top - containerTop <= 40) {
-      activeId = item.id;
+      scrollSync.invalidate();
+    };
+    if (img.complete) {
+      evaluate();
     } else {
-      break;
+      img.addEventListener('load', evaluate, { once: true });
     }
-  }
-
-  tocList.querySelectorAll<HTMLButtonElement>('.md-toc-link').forEach((btn) => {
-    btn.classList.toggle('active', btn.dataset.tocId === activeId);
   });
 }
 
-// ---------- Export Snapshot Collector ----------
+function scrollToAnchorId(rawAnchor: string): boolean {
+  const id = decodeURIComponent(rawAnchor.replace(/^#/, ''));
+  if (!id) {
+    return false;
+  }
+  const target = document.getElementById(id);
+  if (!target) {
+    return false;
+  }
+  scrollSync.suppressOutgoing(300);
+  target.scrollIntoView({ behavior: 'smooth', block: 'start' });
+  return true;
+}
 
 function buildCleanExportHtml(): string {
   const wrapper = document.createElement('div');
@@ -677,13 +341,19 @@ function buildCleanExportHtml(): string {
   }
 
   const clone = articleEl.cloneNode(true) as HTMLElement;
-  // Strip interactive-only controls from exported HTML
-  clone.querySelectorAll('.md-mermaid-toolbar, .md-mermaid-source, .md-copy-btn').forEach((el) => {
-    el.remove();
-  });
+  clone
+    .querySelectorAll(
+      '.md-mermaid-toolbar, .md-mermaid-source, .md-code-actions, .md-heading-anchor'
+    )
+    .forEach((el) => {
+      el.remove();
+    });
   clone.querySelectorAll('.md-mermaid-stage').forEach((el) => {
     el.removeAttribute('data-action');
     el.removeAttribute('title');
+  });
+  clone.querySelectorAll('img.md-img-zoomable').forEach((el) => {
+    el.classList.remove('md-img-zoomable');
   });
 
   wrapper.appendChild(clone);
@@ -694,10 +364,15 @@ function buildCleanExportHtml(): string {
 
 tocToggleBtn.addEventListener('click', () => {
   tocOpen = !tocOpen;
-  vscode.setState<PersistedViewState>({ tocOpen });
+  persistWebviewState();
   applyAppearance();
-  updateTocActiveHeading();
+  tocController.updateActiveHeading(tocOpen);
+  scrollSync.invalidate();
   vscode.postMessage({ type: 'setTocOpen', open: tocOpen });
+});
+
+sourceBtn.addEventListener('click', () => {
+  vscode.postMessage({ type: 'openSource' });
 });
 
 pinBtn.addEventListener('click', () => {
@@ -706,6 +381,7 @@ pinBtn.addEventListener('click', () => {
 
 syncBtn.addEventListener('click', () => {
   currentScrollSync = !currentScrollSync;
+  persistWebviewState();
   applyAppearance();
   vscode.postMessage({ type: 'toggleScrollSync', enabled: currentScrollSync });
 });
@@ -713,23 +389,17 @@ syncBtn.addEventListener('click', () => {
 readerBtn.addEventListener('click', (event) => {
   event.stopPropagation();
   const nextOpen = readerPopover.hidden;
-  exportMenu.hidden = true;
-  readerPopover.hidden = !nextOpen;
-  readerBtn.classList.toggle('active', nextOpen);
-  readerBtn.setAttribute('aria-expanded', String(nextOpen));
+  closePopovers();
+  if (nextOpen) {
+    readerPopover.hidden = false;
+    readerBtn.classList.add('active');
+    readerBtn.setAttribute('aria-expanded', 'true');
+  }
 });
 
-fontDecBtn.addEventListener('click', () => {
-  setFontSize(currentFontSize - FONT_SIZE_STEP);
-});
-
-fontIncBtn.addEventListener('click', () => {
-  setFontSize(currentFontSize + FONT_SIZE_STEP);
-});
-
-fontResetBtn.addEventListener('click', () => {
-  setFontSize(DEFAULT_FONT_SIZE);
-});
+fontDecBtn.addEventListener('click', () => setFontSize(currentFontSize - FONT_SIZE_STEP));
+fontIncBtn.addEventListener('click', () => setFontSize(currentFontSize + FONT_SIZE_STEP));
+fontResetBtn.addEventListener('click', () => setFontSize(DEFAULT_FONT_SIZE));
 
 themeSegmented.addEventListener('click', (event) => {
   const btn = (event.target as HTMLElement).closest<HTMLButtonElement>('[data-theme-option]');
@@ -740,6 +410,7 @@ themeSegmented.addEventListener('click', (event) => {
   if (val === 'native' || val === 'github' || val === 'editorial') {
     currentTheme = val;
     applyAppearance();
+    scrollSync.invalidate();
     vscode.postMessage({ type: 'setTheme', theme: currentTheme });
   }
 });
@@ -753,24 +424,40 @@ widthSegmented.addEventListener('click', (event) => {
   if (val === 'normal' || val === 'wide') {
     currentWidth = val;
     applyAppearance();
+    scrollSync.invalidate();
     vscode.postMessage({ type: 'setReadingWidth', width: currentWidth });
   }
 });
 
 exportBtn.addEventListener('click', (event) => {
   event.stopPropagation();
-  readerPopover.hidden = true;
-  readerBtn.classList.remove('active');
-  readerBtn.setAttribute('aria-expanded', 'false');
-  exportMenu.hidden = !exportMenu.hidden;
+  const nextOpen = exportMenu.hidden;
+  closePopovers();
+  if (nextOpen) {
+    exportMenu.hidden = false;
+    exportBtn.classList.add('active');
+    exportBtn.setAttribute('aria-expanded', 'true');
+  }
 });
 
 document.addEventListener('click', (event) => {
   const target = event.target as Node;
-  if (!exportMenu.hidden && !exportMenu.contains(target) && target !== exportBtn) {
+  if (
+    !exportMenu.hidden &&
+    !exportMenu.contains(target) &&
+    target !== exportBtn &&
+    !exportBtn.contains(target)
+  ) {
     exportMenu.hidden = true;
+    exportBtn.classList.remove('active');
+    exportBtn.setAttribute('aria-expanded', 'false');
   }
-  if (!readerPopover.hidden && !readerPopover.contains(target) && target !== readerBtn) {
+  if (
+    !readerPopover.hidden &&
+    !readerPopover.contains(target) &&
+    target !== readerBtn &&
+    !readerBtn.contains(target)
+  ) {
     readerPopover.hidden = true;
     readerBtn.classList.remove('active');
     readerBtn.setAttribute('aria-expanded', 'false');
@@ -782,9 +469,22 @@ exportMenu.addEventListener('click', (event) => {
   if (!btn) {
     return;
   }
-  const mode = btn.dataset.exportMode as 'saveHtml' | 'openBrowser' | 'copyHtml' | undefined;
-  exportMenu.hidden = true;
-  if (mode) {
+  const mode = btn.dataset.exportMode;
+  closePopovers();
+
+  if (mode === 'copyRichText') {
+    const cleanHtml = buildCleanExportHtml();
+    const plainText = articleEl.innerText;
+    void copyRichTextToClipboard(
+      cleanHtml,
+      plainText,
+      () => showToast('Rich text copied'),
+      () => showToast('Clipboard copy failed')
+    );
+    return;
+  }
+
+  if (mode === 'saveHtml' || mode === 'openBrowser' || mode === 'copyHtml') {
     vscode.postMessage({ type: 'requestExport', mode });
   }
 });
@@ -797,11 +497,7 @@ tocList.addEventListener('click', (event) => {
   const id = btn.dataset.tocId;
   const line = Number.parseInt(btn.dataset.tocLine ?? '', 10);
   if (id) {
-    const target = document.getElementById(id);
-    if (target) {
-      suppressOutgoingScrollUntil = Date.now() + 300;
-      target.scrollIntoView({ behavior: 'smooth', block: 'start' });
-    }
+    scrollToAnchorId(id);
   }
   if (!Number.isNaN(line) && currentScrollSync) {
     vscode.postMessage({ type: 'revealLine', line });
@@ -809,7 +505,7 @@ tocList.addEventListener('click', (event) => {
 });
 
 scrollContainer.addEventListener('scroll', () => {
-  updateTocActiveHeading();
+  tocController.updateActiveHeading(tocOpen);
 
   if (saveScrollTimer !== null) {
     window.clearTimeout(saveScrollTimer);
@@ -819,7 +515,7 @@ scrollContainer.addEventListener('scroll', () => {
     vscode.postMessage({ type: 'saveScrollPosition', scrollTop: scrollContainer.scrollTop });
   }, 250);
 
-  if (!currentScrollSync || Date.now() < suppressOutgoingScrollUntil) {
+  if (!currentScrollSync || scrollSync.isOutgoingSuppressed()) {
     return;
   }
   if (scrollRafId !== null) {
@@ -827,22 +523,26 @@ scrollContainer.addEventListener('scroll', () => {
   }
   scrollRafId = window.requestAnimationFrame(() => {
     scrollRafId = null;
-    if (!currentScrollSync || Date.now() < suppressOutgoingScrollUntil) {
+    if (!currentScrollSync || scrollSync.isOutgoingSuppressed()) {
       return;
     }
-    const line = computeTopVisibleLine();
+    const line = scrollSync.computeTopVisibleLine();
     if (line !== null) {
       vscode.postMessage({ type: 'revealLine', line });
     }
   });
 });
 
-// Article click delegation: checkboxes, copy code, mermaid actions, links
+// Article click delegation
 articleEl.addEventListener('click', (event) => {
   const target = event.target as HTMLElement;
 
-  // 1. Task list checkbox toggle
+  // 1. Task checkbox toggle (blocked on read-only documents)
   if (target instanceof HTMLInputElement && target.classList.contains('md-task-checkbox')) {
+    if (currentIsReadOnly || target.disabled) {
+      event.preventDefault();
+      return;
+    }
     const line = Number.parseInt(target.dataset.taskLine ?? '', 10);
     if (!Number.isNaN(line)) {
       const li = target.closest('.md-task-item');
@@ -852,11 +552,42 @@ articleEl.addEventListener('click', (event) => {
     return;
   }
 
-  // 2. Code block copy button
+  // 2. Hover # heading anchor copy
+  const anchorCopyBtn = target.closest<HTMLButtonElement>('[data-copy-anchor]');
+  if (anchorCopyBtn) {
+    const slug = anchorCopyBtn.dataset.copyAnchor ?? '';
+    if (slug) {
+      void copyTextToClipboard(
+        `#${slug}`,
+        () => showToast(`Link copied (#${slug})`),
+        () => showToast('Clipboard copy failed')
+      );
+    }
+    return;
+  }
+
+  // 3. Code block Wrap toggle
+  const wrapBtn = target.closest<HTMLButtonElement>('[data-action="code-wrap"]');
+  if (wrapBtn) {
+    const block = wrapBtn.closest<HTMLDivElement>('.md-code-block');
+    if (block) {
+      const wrapped = block.classList.toggle('md-code-wrapped');
+      wrapBtn.classList.toggle('active', wrapped);
+      wrapBtn.setAttribute('aria-pressed', String(wrapped));
+      scrollSync.invalidate();
+    }
+    return;
+  }
+
+  // 4. Code block Copy button
   const copyBtn = target.closest<HTMLButtonElement>('.md-copy-btn');
   if (copyBtn) {
     const code = decodeBase64Utf8(copyBtn.dataset.copyCode ?? '');
-    void copyTextToClipboard(code, 'Code copied');
+    void copyTextToClipboard(
+      code,
+      () => showToast('Code copied'),
+      () => showToast('Clipboard copy failed')
+    );
     const prev = copyBtn.textContent;
     copyBtn.textContent = 'Copied';
     window.setTimeout(() => {
@@ -865,7 +596,7 @@ articleEl.addEventListener('click', (event) => {
     return;
   }
 
-  // 3. Mermaid card actions
+  // 5. Mermaid card actions
   const mermaidActionEl = target.closest<HTMLElement>('[data-action^="mermaid-"]');
   if (mermaidActionEl) {
     const card = mermaidActionEl.closest<HTMLDivElement>('.md-mermaid-card');
@@ -874,17 +605,22 @@ articleEl.addEventListener('click', (event) => {
     }
     const action = mermaidActionEl.dataset.action;
     if (action === 'mermaid-expand') {
-      openLightbox(card);
+      lightbox.openMermaid(card);
     } else if (action === 'mermaid-source') {
       const srcPre = card.querySelector<HTMLPreElement>('.md-mermaid-source');
       if (srcPre) {
         srcPre.hidden = !srcPre.hidden;
         mermaidActionEl.classList.toggle('active', !srcPre.hidden);
+        scrollSync.invalidate();
       }
     } else if (action === 'mermaid-copy-svg') {
       const svg = card.querySelector('.md-mermaid-stage svg');
       if (svg) {
-        void copyTextToClipboard(svg.outerHTML, 'SVG copied');
+        void copyTextToClipboard(
+          svg.outerHTML,
+          () => showToast('SVG copied'),
+          () => showToast('Clipboard copy failed')
+        );
       } else {
         showToast('Diagram SVG not ready');
       }
@@ -892,7 +628,7 @@ articleEl.addEventListener('click', (event) => {
     return;
   }
 
-  // 4. Link navigation
+  // 6. Link navigation (check BEFORE image lightbox so linked badges/images follow links!)
   const anchor = target.closest<HTMLAnchorElement>('a[href]');
   if (anchor) {
     const href = anchor.getAttribute('href') ?? '';
@@ -901,14 +637,16 @@ articleEl.addEventListener('click', (event) => {
     }
     event.preventDefault();
     if (href.startsWith('#')) {
-      const targetId = decodeURIComponent(href.slice(1));
-      const el = document.getElementById(targetId);
-      if (el) {
-        el.scrollIntoView({ behavior: 'smooth', block: 'start' });
-      }
+      scrollToAnchorId(href);
       return;
     }
     vscode.postMessage({ type: 'openLink', href });
+    return;
+  }
+
+  // 7. Image Lightbox (non-linked content images >= 48px)
+  if (target instanceof HTMLImageElement && isZoomableImage(target)) {
+    lightbox.openImage(target);
   }
 });
 
@@ -919,6 +657,7 @@ articleEl.addEventListener('dblclick', (event) => {
     target.closest('button') ||
     target.closest('a') ||
     target.closest('input') ||
+    target.closest('img') ||
     target.closest('.md-mermaid-card')
   ) {
     return;
@@ -933,75 +672,13 @@ articleEl.addEventListener('dblclick', (event) => {
   }
 });
 
-// Lightbox controls
-document.getElementById('lightboxCloseBtn')?.addEventListener('click', closeLightbox);
-document.getElementById('lightboxZoomInBtn')?.addEventListener('click', () => zoomLightbox(1.2));
-document.getElementById('lightboxZoomOutBtn')?.addEventListener('click', () => zoomLightbox(1 / 1.2));
-document.getElementById('lightboxResetBtn')?.addEventListener('click', resetLightboxView);
-document.getElementById('lightboxCopySvgBtn')?.addEventListener('click', () => {
-  void copyTextToClipboard(lightboxActiveSvg, 'SVG copied');
-});
-document.getElementById('lightboxSavePngBtn')?.addEventListener('click', exportLightboxPng);
-
-lightboxSourceBtn.addEventListener('click', () => {
-  lightboxShowingSource = !lightboxShowingSource;
-  lightboxSourcePre.hidden = !lightboxShowingSource;
-  lightboxViewport.hidden = lightboxShowingSource;
-  lightboxSourceBtn.classList.toggle('active', lightboxShowingSource);
-});
-
-lightboxEl.addEventListener('click', (event) => {
-  if (event.target === lightboxEl) {
-    closeLightbox();
-  }
-});
-
-lightboxViewport.addEventListener(
-  'wheel',
-  (event) => {
-    event.preventDefault();
-    const factor = event.deltaY < 0 ? 1.12 : 1 / 1.12;
-    zoomLightbox(factor);
-  },
-  { passive: false }
-);
-
-lightboxViewport.addEventListener('pointerdown', (event) => {
-  lightboxDragging = true;
-  lightboxDragStartX = event.clientX - lightboxPanX;
-  lightboxDragStartY = event.clientY - lightboxPanY;
-  lightboxViewport.setPointerCapture(event.pointerId);
-  lightboxViewport.classList.add('dragging');
-});
-
-lightboxViewport.addEventListener('pointermove', (event) => {
-  if (!lightboxDragging) {
+document.addEventListener('keydown', (event) => {
+  if (lightbox.handleKeydown(event)) {
     return;
   }
-  lightboxPanX = event.clientX - lightboxDragStartX;
-  lightboxPanY = event.clientY - lightboxDragStartY;
-  applyLightboxTransform();
-});
 
-lightboxViewport.addEventListener('pointerup', () => {
-  lightboxDragging = false;
-  lightboxViewport.classList.remove('dragging');
-});
-
-document.addEventListener('keydown', (event) => {
   if (event.key === 'Escape') {
-    if (!lightboxEl.hidden) {
-      closeLightbox();
-      return;
-    }
-    if (!readerPopover.hidden) {
-      readerPopover.hidden = true;
-      readerBtn.classList.remove('active');
-      readerBtn.setAttribute('aria-expanded', 'false');
-    }
-    if (!exportMenu.hidden) {
-      exportMenu.hidden = true;
-    }
+    closePopovers();
     return;
   }
 
@@ -1041,39 +718,57 @@ window.addEventListener('message', (event: MessageEvent<HostToWebviewMessage>) =
       currentTheme = p.theme;
       currentWidth = p.readingWidth;
       currentFontSize = clampFontSize(p.fontSize);
+      currentCodeWordWrap = p.codeWordWrap;
       currentScrollSync = p.scrollSync;
       currentPinned = p.pinned;
+      currentIsReadOnly = p.isReadOnly;
       currentShowHeader = p.showHeader;
       currentColorKind = p.colorThemeKind;
       currentIsTrusted = p.isWorkspaceTrusted;
       currentTrustedHosts = p.trustedIframeHosts;
+
       if (isNewDocument) {
         tocOpen = p.tocOpen;
-        vscode.setState<PersistedViewState>({ tocOpen });
       }
+      persistWebviewState();
 
       fileNameEl.textContent = p.fileName;
+      fileNameEl.title = p.fileName;
       customCssEl.textContent = p.customCss;
-      tocStatsEl.textContent = formatDocumentStats(p.stats);
 
       applyAppearance();
       renderFrontmatter(p.frontmatter);
-      renderToc(p.toc);
+      tocController.render(p.toc, p.stats);
 
       const safeHtml = sanitizeHtmlForWebview(p.html);
       articleEl.innerHTML = safeHtml;
-      void renderMermaidDiagrams(p.version).then(() => {
-        if (isNewDocument && p.restoreScrollTop !== null && p.restoreScrollTop > 0) {
-          suppressOutgoingScrollUntil = Date.now() + 250;
-          scrollContainer.scrollTop = p.restoreScrollTop;
-          updateTocActiveHeading();
-        }
-      });
+      enhanceArticleImages();
+      scrollSync.invalidate();
 
-      if (isNewDocument && p.restoreScrollTop !== null && p.restoreScrollTop > 0) {
-        suppressOutgoingScrollUntil = Date.now() + 250;
+      const applyPostRenderScroll = () => {
+        scrollSync.invalidate();
+        if (p.pendingAnchor) {
+          scrollToAnchorId(p.pendingAnchor);
+          tocController.updateActiveHeading(tocOpen);
+          return;
+        }
+        if (isNewDocument && p.restoreScrollTop !== null && p.restoreScrollTop > 0) {
+          scrollSync.suppressOutgoing(250);
+          scrollContainer.scrollTop = p.restoreScrollTop;
+          tocController.updateActiveHeading(tocOpen);
+        }
+      };
+
+      void mermaidRenderer
+        .renderAll(articleEl, currentColorKind, () => p.version === lastRenderVersion)
+        .then(applyPostRenderScroll);
+
+      if (p.pendingAnchor) {
+        scrollToAnchorId(p.pendingAnchor);
+      } else if (isNewDocument && p.restoreScrollTop !== null && p.restoreScrollTop > 0) {
+        scrollSync.suppressOutgoing(250);
         scrollContainer.scrollTop = p.restoreScrollTop;
-        updateTocActiveHeading();
+        tocController.updateActiveHeading(tocOpen);
       } else if (isNewDocument) {
         scrollContainer.scrollTop = 0;
       }
@@ -1082,16 +777,24 @@ window.addEventListener('message', (event: MessageEvent<HostToWebviewMessage>) =
 
     case 'scrollToLine': {
       if (currentScrollSync) {
-        scrollToSourceLine(msg.line);
+        scrollSync.scrollToSourceLine(msg.line);
+        tocController.updateActiveHeading(tocOpen);
       }
+      break;
+    }
+
+    case 'scrollToAnchor': {
+      scrollToAnchorId(msg.anchor);
+      tocController.updateActiveHeading(tocOpen);
       break;
     }
 
     case 'toggleToc': {
       tocOpen = !tocOpen;
-      vscode.setState<PersistedViewState>({ tocOpen });
+      persistWebviewState();
       applyAppearance();
-      updateTocActiveHeading();
+      tocController.updateActiveHeading(tocOpen);
+      scrollSync.invalidate();
       vscode.postMessage({ type: 'setTocOpen', open: tocOpen });
       break;
     }
@@ -1115,6 +818,10 @@ window.addEventListener('message', (event: MessageEvent<HostToWebviewMessage>) =
       if (s.fontSize !== undefined) {
         currentFontSize = clampFontSize(s.fontSize);
       }
+      if (s.codeWordWrap !== undefined && s.codeWordWrap !== currentCodeWordWrap) {
+        currentCodeWordWrap = s.codeWordWrap;
+        applyCodeWordWrapToAll(currentCodeWordWrap);
+      }
       if (s.showHeader !== undefined) {
         currentShowHeader = s.showHeader;
       }
@@ -1124,9 +831,14 @@ window.addEventListener('message', (event: MessageEvent<HostToWebviewMessage>) =
       if (s.customCss !== undefined) {
         customCssEl.textContent = s.customCss;
       }
+      persistWebviewState();
       applyAppearance();
+      scrollSync.invalidate();
       if (colorChanged) {
-        void renderMermaidDiagrams(lastRenderVersion);
+        const versionAtStart = lastRenderVersion;
+        void mermaidRenderer
+          .renderAll(articleEl, currentColorKind, () => versionAtStart === lastRenderVersion)
+          .then(() => scrollSync.invalidate());
       }
       break;
     }
@@ -1144,6 +856,5 @@ window.addEventListener('message', (event: MessageEvent<HostToWebviewMessage>) =
   }
 });
 
-// Handshake with host
 applyAppearance();
 vscode.postMessage({ type: 'ready' });

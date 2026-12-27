@@ -2,6 +2,27 @@
 
 All notable changes to **MDDeck — Rich Docs, Math & Mermaid Studio** are documented here.
 
+## [0.3.0] - 2026-12-27
+
+### Added
+- **Webview Tab Restoration (`WebviewPanelSerializer`)**: Open MDDeck preview tabs (both active and pinned) now restore automatically across VS Code reloads and restarts via `onWebviewPanel:mddeck.preview`.
+- **LaTeX `\(...\)` & `\[...\]` Math Support**: Full parity with AI-generated Markdown math alongside `$...$` and `$$...$$`.
+- **Unified Lightbox (Mermaid + Images)**: Click any non-linked content image (`>= 48px`) to zoom and pan with alt caption and dimensions; upgraded Lightbox with **Zoom-to-Cursor** and keyboard shortcuts (`+`, `-`, `0`, `S`, `Esc`).
+- **Quiet Ergonomics**:
+  - Compact 1-click **`Source`** button next to the filename in a responsive `1px` topbar.
+  - Hover-only `#` heading anchor copy button beside `H1–H6`.
+  - **`Copy as Rich Text`** in the `Export` menu (`text/html` + `text/plain` for Google Docs, Notion, Slack, and Email).
+  - Per-block code **`Wrap`** toggle (`mddeck.codeWordWrap`, default `false`) and fence line highlighting (e.g. ```` ```ts {1,3-5} ````).
+- **Deep Relative Anchor Links**: Relative links like `./other.md#heading` now open the target file and scroll directly to `#heading`.
+- **Silent Diagnostic Logging**: Added dedicated `MDDeck` Output Channel (`Output -> MDDeck`) for non-intrusive troubleshooting with zero unsolicited popups.
+
+### Fixed & Improved
+- **Single Source of Truth for Settings ↔ `Aa` Popover**: Adjusting Theme, Reading Width, or Font Size in `Aa` updates VS Code User Settings directly (`ConfigurationTarget.Global`), keeping Settings UI, VS Code Settings Sync, and all open previews 100% synchronized.
+- **Offline Local Image Embedding in HTML Export**: Self-Contained HTML export now embeds local images as base64 `data:` URIs (up to `5 MB` per image) and guards custom CSS against `</style>` breakout.
+- **Non-blocking & 60fps Performance**: Cached `MarkdownIt` singleton across renders, migrated Extension Host file I/O to async `fs.promises`, added `FileSystemWatcher` for live `mddeck.customCssPath` reloads, and cached `[data-line]` scroll-sync anchor offsets to eliminate per-frame layout thrashing.
+- **Untitled & Read-Only Safety**: Handled `untitled:` buffers safely for export/links and automatically disabled task checkboxes on read-only document schemes (`git:` diffs).
+- **Modular Webview & Accessibility**: Split webview runtime into focused modules (`mermaidRenderer`, `lightbox`, `scrollSync`, `toc`, `utils`, `client`), added `:focus-visible` outlines and `prefers-reduced-motion` support.
+
 ## [0.2.0] - 2026-12-25
 
 ### Added

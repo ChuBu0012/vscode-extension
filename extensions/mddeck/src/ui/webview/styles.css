@@ -129,6 +129,45 @@ body.lightbox-open {
   max-width: 240px;
 }
 
+.md-btn-source {
+  font-size: 11px;
+  padding: 3px 7px;
+  border: 1px solid var(--md-border);
+  background: var(--md-bg);
+}
+
+.md-btn-source:hover {
+  border-color: var(--md-accent);
+}
+
+/* Keyboard Focus Accessibility */
+button:focus-visible,
+a:focus-visible,
+summary:focus-visible,
+input:focus-visible {
+  outline: 1.5px solid var(--vscode-focusBorder, var(--md-accent));
+  outline-offset: 2px;
+}
+
+@media (max-width: 560px) {
+  .md-filename {
+    max-width: 110px;
+  }
+  .md-topbar {
+    padding: 0 8px;
+    gap: 6px;
+  }
+  .md-btn {
+    padding: 4px 6px;
+  }
+}
+
+@media (max-width: 420px) {
+  .md-filename {
+    display: none;
+  }
+}
+
 .md-btn {
   appearance: none;
   border: 1px solid transparent;
@@ -514,6 +553,36 @@ body.lightbox-open {
   margin: 1.55em 0 0.6em;
   color: var(--md-text);
   scroll-margin-top: 16px;
+  position: relative;
+}
+
+/* Hover-only subtle # heading anchor copy button */
+.md-heading-anchor {
+  appearance: none;
+  border: none;
+  background: transparent;
+  color: var(--md-text-muted);
+  font-family: var(--md-font-mono);
+  font-size: 0.78em;
+  font-weight: 500;
+  padding: 0 5px;
+  margin-left: 6px;
+  border-radius: 4px;
+  cursor: pointer;
+  opacity: 0;
+  vertical-align: baseline;
+  transition: opacity 120ms ease, color 120ms ease, background 120ms ease;
+}
+
+.md-heading:hover .md-heading-anchor,
+.md-heading:focus-within .md-heading-anchor,
+.md-heading-anchor:focus-visible {
+  opacity: 1;
+}
+
+.md-heading-anchor:hover {
+  color: var(--md-accent);
+  background: var(--md-accent-soft);
 }
 
 .md-article h1 {
@@ -641,6 +710,15 @@ body.lightbox-open {
   max-width: 100%;
   height: auto;
   border-radius: 5px;
+}
+
+.md-article img.md-img-zoomable {
+  cursor: zoom-in;
+  transition: opacity 120ms ease;
+}
+
+.md-article img.md-img-zoomable:hover {
+  opacity: 0.94;
 }
 
 /* Definition Lists */
@@ -799,6 +877,13 @@ body.lightbox-open {
   color: var(--md-text-muted);
 }
 
+.md-code-actions {
+  display: flex;
+  align-items: center;
+  gap: 5px;
+}
+
+.md-code-action-btn,
 .md-copy-btn {
   appearance: none;
   border: 1px solid var(--md-border);
@@ -811,9 +896,16 @@ body.lightbox-open {
   cursor: pointer;
 }
 
-.md-copy-btn:hover {
+.md-code-action-btn:hover,
+.md-copy-btn:hover,
+.md-code-action-btn.active {
   color: var(--md-text);
   border-color: var(--md-accent);
+}
+
+.md-code-action-btn.active {
+  color: var(--md-accent);
+  background: var(--md-accent-soft);
 }
 
 .md-code-block pre {
@@ -825,6 +917,27 @@ body.lightbox-open {
   font-weight: 450;
   line-height: 1.58;
   background: transparent;
+}
+
+.md-code-block.md-code-wrapped pre {
+  white-space: pre-wrap;
+  word-break: break-word;
+  overflow-x: hidden;
+}
+
+.md-code-block.md-code-has-hl pre {
+  padding: 10px 0;
+}
+
+.md-code-line {
+  display: block;
+  padding: 0 14px;
+  border-left: 2.5px solid transparent;
+}
+
+.md-code-line-hl {
+  background: var(--md-accent-soft);
+  border-left-color: var(--md-accent);
 }
 
 /* Highlight.js Semantic Token Palette (Dark & Light) */
@@ -1146,10 +1259,36 @@ body[data-color-kind="light"] .hljs-name {
   justify-content: center;
 }
 
-.md-lightbox-canvas svg {
+.md-lightbox-canvas svg,
+.md-lightbox-canvas .md-lightbox-img {
   display: block;
   max-width: none !important;
   shape-rendering: geometricPrecision;
+  user-select: none;
+}
+
+.md-lightbox-caption {
+  padding: 8px 14px;
+  border-top: 1px solid var(--md-border);
+  background: var(--md-bg-subtle);
+  font-size: 12px;
+  color: var(--md-text-muted);
+  text-align: center;
+  font-variant-numeric: tabular-nums;
+}
+
+.md-lightbox-caption[hidden] {
+  display: none;
+}
+
+@media (prefers-reduced-motion: reduce) {
+  *,
+  *::before,
+  *::after {
+    transition-duration: 0.01ms !important;
+    animation-duration: 0.01ms !important;
+    scroll-behavior: auto !important;
+  }
 }
 
 .md-lightbox-source {

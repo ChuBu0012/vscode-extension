@@ -1,13 +1,17 @@
 import * as vscode from 'vscode';
+import { MDDeckLogger } from './logger';
 import { MDDeckPreviewManager } from './preview/previewManager';
 import { MDDeckStateStore } from './storage/stateStore';
 
 export function activate(context: vscode.ExtensionContext): void {
-  const stateStore = new MDDeckStateStore(context.globalState, context.workspaceState);
-  const manager = new MDDeckPreviewManager(context.extensionUri, stateStore);
+  const logger = new MDDeckLogger();
+  const stateStore = new MDDeckStateStore(context.workspaceState);
+  const manager = new MDDeckPreviewManager(context.extensionUri, stateStore, logger);
 
   context.subscriptions.push(
+    logger,
     manager,
+    vscode.window.registerWebviewPanelSerializer('mddeck.preview', manager),
     vscode.commands.registerCommand('mddeck.openPreviewToSide', (uri?: vscode.Uri) => {
       void manager.openPreview(vscode.ViewColumn.Beside, uri);
     }),

@@ -19,6 +19,14 @@ import { sourceMapAndTocPlugin } from './sourceMapPlugin';
 import { rewriteLocalImageSources, sanitizeHostHtml } from './security';
 import { computeDocumentStats } from './stats';
 
+interface RenderEnv {
+  lineOffset: number;
+  toc: TocItem[];
+  mermaidCount: number;
+  isReadOnly: boolean;
+  codeWordWrap: boolean;
+}
+
 const ADMONITION_MAP: Record<string, { alertType: AlertType; defaultTitle: string }> = {
   note: { alertType: 'note', defaultTitle: 'Note' },
   info: { alertType: 'note', defaultTitle: 'Info' },
@@ -39,6 +47,74 @@ function escapeHtml(value: string): string {
 
 function hashContent(value: string): string {
   return crypto.createHash('sha1').update(value).digest('hex').slice(0, 12);
+}
+
+/**
+ * Parses fence line-highlight specs such as `{1,3-5,8}` into a 1-based line Set.
+ */
+export function parseHighlightLines(fenceInfo: string): Set<number> {
+  const result = new Set<number>();
+  const match = fenceInfo.match(/\{([0-9,\s-]+)\}/);
+  if (!match) {
+    return result;
+  }
+
+  for (const part of match[1].split(',')) {
+    const trimmed = part.trim();
+    if (!trimmed) {
+      continue;
+    }
+    const rangeMatch = trimmed.match(/^(\d+)\s*-\s*(\d+)$/);
+    if (rangeMatch) {
+      const start = Number.parseInt(rangeMatch[1], 10);
+      const end = Number.parseInt(rangeMatch[2], 10);
+      if (start > 0 && end >= start && end - start <= 500) {
+        for (let line = start; line <= end; line += 1) {
+          result.add(line);
+        }
+      }
+    } else if (/^\d+$/.test(trimmed)) {
+      const num = Number.parseInt(trimmed, 10);
+      if (num > 0) {
+        result.add(num);
+      }
+    }
+  }
+
+  return result;
+}
+
+/**
+ * Wraps Highlight.js HTML into per-line spans while safely balancing any open
+ * `<span ...>` tags across line boundaries (e.g. multi-line comments/strings).
+ */
+function wrapHighlightedLines(highlightedHtml: string, highlightedLines: Set<number>): string {
+  const rawLines = highlightedHtml.replace(/\n$/, '').split('\n');
+  const openSpanStack: string[] = [];
+
+  return rawLines
+    .map((line, index) => {
+      const lineNumber = index + 1;
+      const prefix = openSpanStack.join('');
+
+      // Track open/close <span> tags within this line so next line inherits active spans
+      const tagRe = /<\/?span\b[^>]*>/gi;
+      let tagMatch: RegExpExecArray | null;
+      while ((tagMatch = tagRe.exec(line)) !== null) {
+        const tag = tagMatch[0];
+        if (tag.startsWith('</')) {
+          openSpanStack.pop();
+        } else {
+          openSpanStack.push(tag);
+        }
+      }
+
+      const suffix = '</span>'.repeat(openSpanStack.length);
+      const isHighlighted = highlightedLines.has(lineNumber);
+      const cls = isHighlighted ? 'md-code-line md-code-line-hl' : 'md-code-line';
+      return `<span class="${cls}">${prefix}${line || ' '}${suffix}</span>`;
+    })
+    .join('\n');
 }
 
 function registerAdmonitions(md: MarkdownIt): void {
@@ -66,7 +142,6 @@ function registerAdmonitions(md: MarkdownIt): void {
     });
   }
 
-  // Collapsible :::details container
   md.use(markdownItContainer, 'details', {
     validate(params: string) {
       return params.trim().toLowerCase().startsWith('details');
@@ -98,10 +173,12 @@ function highlightCode(code: string, lang: string): { html: string; resolvedLang
   return { html: escapeHtml(code), resolvedLang: cleanLang || 'text' };
 }
 
-export function renderMarkdown(markdown: string, options: RenderOptions): RenderResult {
-  const { frontmatter, body, lineOffset } = extractFrontmatter(markdown);
-  const toc: TocItem[] = [];
-  let mermaidCount = 0;
+let cachedMarkdownEngine: MarkdownIt | null = null;
+
+function getMarkdownEngine(): MarkdownIt {
+  if (cachedMarkdownEngine) {
+    return cachedMarkdownEngine;
+  }
 
   const md = new MarkdownIt({
     html: true,
@@ -110,7 +187,6 @@ export function renderMarkdown(markdown: string, options: RenderOptions): Render
     breaks: false,
   });
 
-  // Extended GFM & Markdown plugins
   md.use(markdownItFootnote);
   md.use(markdownItDeflist);
   md.use(markdownItAbbr);
@@ -119,24 +195,28 @@ export function renderMarkdown(markdown: string, options: RenderOptions): Render
   md.use(markdownItMark);
   md.use(markdownItEmoji);
   registerAdmonitions(md);
-  katexPlugin(md, lineOffset);
+  katexPlugin(md);
   githubAlertsPlugin(md);
-  taskListPlugin(md, lineOffset);
-  sourceMapAndTocPlugin(md, lineOffset, toc);
+  taskListPlugin(md);
+  sourceMapAndTocPlugin(md);
 
-  // Custom fence renderer: Mermaid blocks + Highlight.js code blocks with copy button
-  md.renderer.rules.fence = (tokens, idx) => {
+  md.renderer.rules.fence = (tokens, idx, _options, env) => {
+    const renderEnv = env as RenderEnv;
     const token = tokens[idx];
     const info = token.info.trim();
-    const langToken = info.split(/\s+/)[0]?.toLowerCase() ?? '';
+    // Support both ```ts {1,3} and ```ts{1,3}
+    const langToken = info.split(/[\s{]+/)[0]?.toLowerCase() ?? '';
     const rawCode = token.content;
+    const lineOffset = renderEnv.lineOffset ?? 0;
     const startLine = token.map ? token.map[0] + lineOffset : undefined;
     const endLine = token.map ? Math.max(startLine ?? 0, token.map[1] - 1 + lineOffset) : undefined;
     const lineAttrs =
-      startLine !== undefined ? ` data-line="${startLine}" data-line-end="${endLine ?? startLine}"` : '';
+      startLine !== undefined
+        ? ` data-line="${startLine}" data-line-end="${endLine ?? startLine}"`
+        : '';
 
     if (langToken === 'mermaid') {
-      mermaidCount += 1;
+      renderEnv.mermaidCount += 1;
       const hash = hashContent(rawCode.trim());
       const encoded = Buffer.from(rawCode.trim(), 'utf8').toString('base64');
       return (
@@ -157,24 +237,33 @@ export function renderMarkdown(markdown: string, options: RenderOptions): Render
       );
     }
 
-    // Parse optional filename metadata e.g. ```ts title="app.ts"
     const titleMatch = info.match(/(?:title|file)=["']([^"']+)["']/i);
     const filename = titleMatch ? escapeHtml(titleMatch[1]) : '';
-    const { html: highlighted, resolvedLang } = highlightCode(rawCode, langToken);
+    const highlightedLines = parseHighlightLines(info);
+    const { html: rawHighlighted, resolvedLang } = highlightCode(rawCode, langToken);
+    const codeInnerHtml =
+      highlightedLines.size > 0
+        ? wrapHighlightedLines(rawHighlighted, highlightedLines)
+        : rawHighlighted;
     const encodedCode = Buffer.from(rawCode, 'utf8').toString('base64');
+    const wrappedClass = renderEnv.codeWordWrap ? ' md-code-wrapped' : '';
+    const wrapBtnActive = renderEnv.codeWordWrap ? ' active' : '';
+    const hasHlClass = highlightedLines.size > 0 ? ' md-code-has-hl' : '';
 
     return (
-      `<div class="md-code-block"${lineAttrs}>` +
+      `<div class="md-code-block${wrappedClass}${hasHlClass}"${lineAttrs}>` +
       `<div class="md-code-header">` +
       `<span class="md-code-lang">${filename ? `${filename} · ` : ''}${escapeHtml(resolvedLang)}</span>` +
+      `<div class="md-code-actions">` +
+      `<button type="button" class="md-code-action-btn${wrapBtnActive}" data-action="code-wrap" title="Toggle line wrap" aria-pressed="${renderEnv.codeWordWrap ? 'true' : 'false'}">Wrap</button>` +
       `<button type="button" class="md-copy-btn" data-copy-code="${encodedCode}" title="Copy code">Copy</button>` +
       `</div>` +
-      `<pre class="hljs"><code class="language-${escapeHtml(resolvedLang)}">${highlighted}</code></pre>` +
+      `</div>` +
+      `<pre class="hljs"><code class="language-${escapeHtml(resolvedLang)}">${codeInnerHtml}</code></pre>` +
       `</div>\n`
     );
   };
 
-  // Wrap tables in scrollable container so wide tables never break page layout
   const defaultTableOpen = md.renderer.rules.table_open;
   const defaultTableClose = md.renderer.rules.table_close;
   md.renderer.rules.table_open = (tokens, idx, opts, env, self) => {
@@ -190,15 +279,28 @@ export function renderMarkdown(markdown: string, options: RenderOptions): Render
     return `${inner}</div>`;
   };
 
-  let html = md.render(body);
+  cachedMarkdownEngine = md;
+  return md;
+}
 
-  // Host-side sanitization (defense-in-depth alongside Webview DOMPurify)
+export function renderMarkdown(markdown: string, options: RenderOptions): RenderResult {
+  const { frontmatter, body, lineOffset } = extractFrontmatter(markdown);
+  const env: RenderEnv = {
+    lineOffset,
+    toc: [],
+    mermaidCount: 0,
+    isReadOnly: Boolean(options.isReadOnly),
+    codeWordWrap: Boolean(options.codeWordWrap),
+  };
+
+  const md = getMarkdownEngine();
+  let html = md.render(body, env);
+
   html = sanitizeHostHtml(html, {
     isWorkspaceTrusted: options.isWorkspaceTrusted,
     trustedIframeHosts: options.trustedIframeHosts,
   });
 
-  // Rewrite relative local image URIs to webview-safe URIs when callback is provided
   if (options.resolveImageUri) {
     html = rewriteLocalImageSources(html, options.resolveImageUri);
   }
@@ -208,10 +310,10 @@ export function renderMarkdown(markdown: string, options: RenderOptions): Render
 
   return {
     html,
-    toc,
+    toc: env.toc,
     frontmatter,
     stats,
     lineCount,
-    mermaidCount,
+    mermaidCount: env.mermaidCount,
   };
 }

@@ -1,6 +1,11 @@
 import type MarkdownIt from 'markdown-it';
 import type { TocItem } from '../types';
 
+interface SourceMapEnv {
+  lineOffset?: number;
+  toc?: TocItem[];
+}
+
 export function slugifyHeading(text: string): string {
   const slug = text
     .trim()
@@ -12,18 +17,21 @@ export function slugifyHeading(text: string): string {
   return slug || 'section';
 }
 
+function escapeAttr(value: string): string {
+  return value.replace(/&/g, '&amp;').replace(/"/g, '&quot;').replace(/</g, '&lt;').replace(/>/g, '&gt;');
+}
+
 /**
  * Injects 0-based `data-line` and `data-line-end` attributes on block tokens
- * (offset by frontmatter line count), assigns unique heading IDs, and populates `toc`.
+ * (offset by frontmatter line count), assigns unique heading IDs, populates `env.toc`,
+ * and appends a subtle hover-only `#` anchor copy button on headings.
  */
-export function sourceMapAndTocPlugin(
-  md: MarkdownIt,
-  lineOffset: number,
-  tocOut: TocItem[]
-): void {
-  const slugCounts = new Map<string, number>();
-
+export function sourceMapAndTocPlugin(md: MarkdownIt): void {
   md.core.ruler.after('inline', 'mddeck_sourcemap_toc', (state) => {
+    const env = (state.env ?? {}) as SourceMapEnv;
+    const lineOffset = env.lineOffset ?? 0;
+    const tocOut = env.toc;
+    const slugCounts = new Map<string, number>();
     const tokens = state.tokens;
 
     for (let i = 0; i < tokens.length; i += 1) {
@@ -40,7 +48,6 @@ export function sourceMapAndTocPlugin(
         const level = Number.parseInt(token.tag.slice(1), 10) || 1;
         const inlineToken = tokens[i + 1];
         const rawText = inlineToken && inlineToken.type === 'inline' ? inlineToken.content : '';
-        // Strip basic markdown syntax for clean TOC labels
         const plainText = rawText
           .replace(/!\[([^\]]*)\]\([^)]*\)/g, '$1')
           .replace(/\[([^\]]+)\]\([^)]*\)/g, '$1')
@@ -54,8 +61,14 @@ export function sourceMapAndTocPlugin(
         const id = seen === 0 ? baseSlug : `${baseSlug}-${seen}`;
 
         token.attrSet('id', id);
+        token.attrJoin('class', 'md-heading');
+        const closeToken = tokens[i + 2];
+        if (closeToken && closeToken.type === 'heading_close') {
+          closeToken.meta = { headingId: id };
+        }
+
         const line = (token.map ? token.map[0] : 0) + lineOffset;
-        tocOut.push({
+        tocOut?.push({
           id,
           level,
           text: plainText || id,
@@ -64,4 +77,19 @@ export function sourceMapAndTocPlugin(
       }
     }
   });
+
+  const defaultHeadingClose = md.renderer.rules.heading_close;
+  md.renderer.rules.heading_close = (tokens, idx, options, env, self) => {
+    const meta = tokens[idx].meta as { headingId?: string } | undefined;
+    const closeHtml = defaultHeadingClose
+      ? defaultHeadingClose(tokens, idx, options, env, self)
+      : self.renderToken(tokens, idx, options);
+
+    if (!meta?.headingId) {
+      return closeHtml;
+    }
+    const safeId = escapeAttr(meta.headingId);
+    const anchorBtn = `<button type="button" class="md-heading-anchor" data-copy-anchor="${safeId}" title="Copy link to heading" aria-label="Copy link to heading">#</button>`;
+    return `${anchorBtn}${closeHtml}`;
+  };
 }
