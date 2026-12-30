@@ -1,5 +1,8 @@
 # Changelog
 
+## 0.8.1
+- **Test Isolation Fix (Linux CI)**: Moved pure `getApplicationSetting` helper into `configValidation.ts` so `securityConfig.test.ts` runs completely independent of `vscode` mock ordering across Linux/macOS/Windows.
+
 ## 0.8.0
 - **Security Hardening & Untrusted Workspace Safety**:
   - Declared `capabilities.untrustedWorkspaces` and locked `quotadeck.customProviders`, `quotadeck.groqProbeModel`, and `quotadeck.groqAutoProbe` to `"scope": "application"` with strict `inspect().globalValue` resolution so untrusted workspace `.vscode/settings.json` files cannot run commands or alter probes.

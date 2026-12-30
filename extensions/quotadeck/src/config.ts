@@ -1,5 +1,6 @@
 import * as vscode from 'vscode';
 import {
+  getApplicationSetting,
   sanitizeBudgets,
   sanitizeCustomProviders,
   sanitizeLowBalanceUsd,
@@ -9,31 +10,9 @@ import {
 } from './configValidation';
 import { MonitorConfig, QuotaDisplayMode, StatusBarClickAction, StatusBarProviderKey } from './types';
 
-const DEFAULT_STATUS_BAR_PROVIDERS: StatusBarProviderKey[] = ['agy-gemini', 'claude', 'codex'];
+export { getApplicationSetting };
 
-/**
- * Reads an application-scoped setting strictly from User Global configuration,
- * ignoring workspace and workspace-folder overrides (.vscode/settings.json).
- */
-export function getApplicationSetting<T>(
-  cfg: vscode.WorkspaceConfiguration,
-  key: string,
-  fallback: T
-): T {
-  if (typeof cfg.inspect === 'function') {
-    const inspected = cfg.inspect<T>(key);
-    if (inspected) {
-      if (inspected.globalValue !== undefined) {
-        return inspected.globalValue;
-      }
-      if (inspected.defaultValue !== undefined) {
-        return inspected.defaultValue;
-      }
-      return fallback;
-    }
-  }
-  return cfg.get<T>(key, fallback);
-}
+const DEFAULT_STATUS_BAR_PROVIDERS: StatusBarProviderKey[] = ['agy-gemini', 'claude', 'codex'];
 
 export function readMonitorConfig(): MonitorConfig {
   const cfg = vscode.workspace.getConfiguration('quotadeck');

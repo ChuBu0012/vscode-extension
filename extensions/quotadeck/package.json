@@ -2,7 +2,7 @@
   "name": "quotadeck",
   "displayName": "QuotaDeck — AI Usage & Limit Monitor",
   "description": "AI monitor for Antigravity, Claude Code, Codex, GitHub Copilot, Gemini CLI, OpenRouter, DeepSeek, Cline, Moonshot Kimi, SiliconFlow, and LiteLLM. Track 5-hour & weekly rate limits, quota resets, and API credit balances in the VS Code status bar.",
-  "version": "0.8.0",
+  "version": "0.8.1",
   "publisher": "pornput-s",
   "author": {
     "name": "pornput.s"

@@ -12,7 +12,7 @@ Build high-craft, offline-first and zero-telemetry Visual Studio Code / Open VSX
 - **Publisher**: `pornput-s` (`author`: `pornput.s`).
 
 ## Active Extensions
-1. **`quotadeck`** (`QuotaDeck — AI Usage & Limit Monitor`, v0.8.0):
+1. **`quotadeck`** (`QuotaDeck — AI Usage & Limit Monitor`, v0.8.1):
    - Monitors exact rate limits and credit balances across **Antigravity**, **Claude Code**, **Codex**, **GitHub Copilot**, **Gemini CLI**, **OpenRouter**, **DeepSeek**, **Cline / ClinePass**, **Moonshot / Kimi**, **SiliconFlow**, **Groq** (manual-first 1-token probe with opt-in `quotadeck.groqAutoProbe` and accurate `RPD`/`TPM` window model), and custom HTTP/CLI providers + 1-Click presets.
    - **Security**: `capabilities.untrustedWorkspaces`, `"scope": "application"` + `inspect().globalValue` for `customProviders`, `groqProbeModel`, and `groqAutoProbe`; strict `quotadeck.secret.*` secret namespace; `shell: false` + safe CLI command validation.
    - **Stability & Architecture**: Atomic cross-window poll lease (`fs.open(..., 'wx')`), `QuotaMonitorService` coordinator, shared `webviewMessageRouter.ts` between `DashboardPanel` and `SidebarViewProvider`, and modular Vanilla TS Webview (`types.ts`, `utils.ts`, `historyChart.ts`, `providerCards.ts`, `client.ts`) using single root event delegation.

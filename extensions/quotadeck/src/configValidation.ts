@@ -1,5 +1,41 @@
 import { BudgetConfig, CustomProviderConfig } from './types';
 
+export interface InspectableConfig {
+  get<T>(section: string, defaultValue: T): T;
+  inspect?<T>(section: string):
+    | {
+        defaultValue?: T;
+        globalValue?: T;
+        workspaceValue?: T;
+        workspaceFolderValue?: T;
+      }
+    | undefined;
+}
+
+/**
+ * Reads an application-scoped setting strictly from User Global configuration,
+ * ignoring workspace and workspace-folder overrides (.vscode/settings.json).
+ */
+export function getApplicationSetting<T>(
+  cfg: InspectableConfig,
+  key: string,
+  fallback: T
+): T {
+  if (typeof cfg.inspect === 'function') {
+    const inspected = cfg.inspect<T>(key);
+    if (inspected) {
+      if (inspected.globalValue !== undefined) {
+        return inspected.globalValue;
+      }
+      if (inspected.defaultValue !== undefined) {
+        return inspected.defaultValue;
+      }
+      return fallback;
+    }
+  }
+  return cfg.get<T>(key, fallback);
+}
+
 export const MIN_POLLING_SECONDS = 30;
 export const MAX_POLLING_SECONDS = 3600;
 export const DEFAULT_LOW_THRESHOLD_PCT = 20;
