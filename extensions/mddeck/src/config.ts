@@ -40,12 +40,69 @@ export function normalizeFontSize(value: unknown): number {
   return Math.round(clamped * 2) / 2;
 }
 
+function getApplicationSetting<T>(
+  cfg: vscode.WorkspaceConfiguration,
+  key: string,
+  fallback: T
+): T {
+  if (typeof cfg.inspect === 'function') {
+    const inspected = cfg.inspect<T>(key);
+    if (inspected) {
+      if (inspected.globalValue !== undefined) {
+        return inspected.globalValue;
+      }
+      if (inspected.defaultValue !== undefined) {
+        return inspected.defaultValue;
+      }
+      return fallback;
+    }
+  }
+  return cfg.get<T>(key, fallback);
+}
+
+function getTrustGatedSetting<T>(
+  cfg: vscode.WorkspaceConfiguration,
+  key: string,
+  fallback: T,
+  isWorkspaceTrusted: boolean
+): { value: T; fromWorkspace: boolean } {
+  if (typeof cfg.inspect === 'function') {
+    const inspected = cfg.inspect<T>(key);
+    if (inspected) {
+      const workspaceOverride =
+        inspected.workspaceFolderValue !== undefined
+          ? inspected.workspaceFolderValue
+          : inspected.workspaceValue;
+      if (isWorkspaceTrusted && workspaceOverride !== undefined) {
+        return { value: workspaceOverride, fromWorkspace: true };
+      }
+      if (inspected.globalValue !== undefined) {
+        return { value: inspected.globalValue, fromWorkspace: false };
+      }
+      if (inspected.defaultValue !== undefined) {
+        return { value: inspected.defaultValue, fromWorkspace: false };
+      }
+      return { value: fallback, fromWorkspace: false };
+    }
+  }
+  return {
+    value: isWorkspaceTrusted ? cfg.get<T>(key, fallback) : fallback,
+    fromWorkspace: false,
+  };
+}
+
 export function getMDDeckConfig(): MarkDeckConfig {
   const cfg = vscode.workspace.getConfiguration('mddeck');
-  const rawHosts = cfg.get<string[]>('trustedIframeHosts', [...DEFAULT_TRUSTED_IFRAME_HOSTS]);
+  const isTrusted = Boolean(vscode.workspace.isTrusted);
+  const rawHosts = getApplicationSetting<string[]>(cfg, 'trustedIframeHosts', [
+    ...DEFAULT_TRUSTED_IFRAME_HOSTS,
+  ]);
   const trustedIframeHosts = Array.isArray(rawHosts)
     ? rawHosts.map((h) => String(h).trim().toLowerCase()).filter(Boolean)
     : [...DEFAULT_TRUSTED_IFRAME_HOSTS];
+
+  const customCssRes = getTrustGatedSetting<string>(cfg, 'customCss', '', isTrusted);
+  const customCssPathRes = getTrustGatedSetting<string>(cfg, 'customCssPath', '', isTrusted);
 
   return {
     theme: normalizeTheme(cfg.get<string>('theme', 'native')),
@@ -58,8 +115,9 @@ export function getMDDeckConfig(): MarkDeckConfig {
     showHeader: Boolean(cfg.get<boolean>('showHeader', true)),
     allowRemoteImages: Boolean(cfg.get<boolean>('allowRemoteImages', true)),
     trustedIframeHosts,
-    customCss: String(cfg.get<string>('customCss', '') ?? ''),
-    customCssPath: String(cfg.get<string>('customCssPath', '') ?? '').trim(),
+    customCss: String(customCssRes.value ?? ''),
+    customCssPath: String(customCssPathRes.value ?? '').trim(),
+    customCssPathFromWorkspace: customCssPathRes.fromWorkspace,
   };
 }
 

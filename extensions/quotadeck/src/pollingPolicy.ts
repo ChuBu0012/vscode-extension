@@ -87,7 +87,12 @@ export function findEarliestResetMs(snapshots: ProviderSnapshot[], nowMs: number
       continue;
     }
     for (const p of s.pools) {
-      for (const raw of [p.fiveHourReset, p.weeklyReset]) {
+      // Ignore sub-5-minute windows (e.g. Groq TPM 1m) so they never force 1m wake-ups.
+      const windowResetCandidate =
+        p.windowReset && (!p.windowDurationMs || p.windowDurationMs >= 5 * 60 * 1000)
+          ? p.windowReset
+          : undefined;
+      for (const raw of [p.fiveHourReset, p.weeklyReset, windowResetCandidate]) {
         if (!raw) {
           continue;
         }

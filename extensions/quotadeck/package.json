@@ -2,7 +2,7 @@
   "name": "quotadeck",
   "displayName": "QuotaDeck — AI Usage & Limit Monitor",
   "description": "AI monitor for Antigravity, Claude Code, Codex, GitHub Copilot, Gemini CLI, OpenRouter, DeepSeek, Cline, Moonshot Kimi, SiliconFlow, and LiteLLM. Track 5-hour & weekly rate limits, quota resets, and API credit balances in the VS Code status bar.",
-  "version": "0.7.0",
+  "version": "0.8.0",
   "publisher": "pornput-s",
   "author": {
     "name": "pornput.s"
@@ -56,6 +56,12 @@
   ],
   "engines": {
     "vscode": "^1.90.0"
+  },
+  "capabilities": {
+    "untrustedWorkspaces": {
+      "supported": true,
+      "description": "Custom providers and Groq probe settings are read strictly from User (application) settings to prevent untrusted workspaces from running commands or exfiltrating secrets."
+    }
   },
   "categories": [
     "AI",
@@ -202,8 +208,15 @@
         },
         "quotadeck.groqProbeModel": {
           "type": "string",
+          "scope": "application",
           "default": "openai/gpt-oss-120b",
           "description": "Model ID used for lightweight 1-token Groq rate-limit header probes (auto-discovers from /models if HTTP 404)."
+        },
+        "quotadeck.groqAutoProbe": {
+          "type": "boolean",
+          "scope": "application",
+          "default": false,
+          "description": "Allow automatic background 1-token chat completion probes for Groq rate-limit headers. Disabled by default to avoid unexpected usage or billing; click Refresh for manual checks."
         },
         "quotadeck.lowThresholdPct": {
           "type": "number",
@@ -252,6 +265,7 @@
         },
         "quotadeck.customProviders": {
           "type": "array",
+          "scope": "application",
           "default": [],
           "items": {
             "type": "object",
@@ -284,6 +298,8 @@
     "compile": "bun esbuild.js",
     "compile:prod": "bun esbuild.js --production",
     "watch": "bun esbuild.js --watch",
+    "typecheck": "bunx tsc --noEmit && bunx tsc -p src/ui/webview/tsconfig.json --noEmit",
+    "test": "bun test",
     "package": "bun run compile:prod && bunx @vscode/vsce package --no-dependencies"
   },
   "devDependencies": {

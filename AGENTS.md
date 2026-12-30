@@ -12,11 +12,14 @@ Bundler: **esbuild** (bundles into `dist/extension.js`).
 3. **Implicit Activation**: Do not use `activationEvents: ["*"]` unless absolutely mandatory. Prefer implicit activation via contribution points in `package.json`.
 4. **Webview Security**: When building Webviews, enforce CSP nonces, use `webview.asWebviewUri()`, and restrict `localResourceRoots`.
 5. **No Notification Spam**: Never show unsolicited popups via `vscode.window.showInformationMessage`. Use Status Bar items or Output Channels instead.
-6. **Publisher ID**: Use `"most-too"` as the default `publisher` in each extension's `package.json`.
+6. **Publisher ID**: Use `"pornput-s"` as the default `publisher` in each extension's `package.json`.
 
 ## Common Commands
 Run from repository root or inside `extensions/<name>`:
 - `bun install`: Install all workspace dependencies.
+- `bun run lint`: Lint the monorepo with Biome.
+- `bun run typecheck`: Typecheck extension host and webview TypeScript across all extensions.
+- `bun run test`: Run unit and integration tests for QuotaDeck and MDDeck.
 - `bun run compile`: Build all extensions via esbuild.
 - `bun run --cwd extensions/<name> compile`: Build a single extension.
 - `bun run --cwd extensions/<name> watch`: Watch mode for local development.
@@ -25,8 +28,8 @@ Run from repository root or inside `extensions/<name>`:
 ## Creating a New Extension
 When adding a new extension to this monorepo:
 1. Create directory `extensions/<new-extension-name>`.
-2. Reference the `vscode-extension-creator` skill (`.agents/skills/vscode-extension-creator/SKILL.md`) for appropriate contribution points and architecture.
-3. Configure `package.json` with `publisher: "most-too"` and `main: "./dist/extension.js"`.
+2. Follow the VS Code extension architecture invariants in this file and `Design.md`.
+3. Configure `package.json` with `publisher: "pornput-s"` and `main: "./dist/extension.js"`.
 4. Extend root `tsconfig.base.json` in `extensions/<new-extension-name>/tsconfig.json`.
 5. Include `esbuild.js` and `.vscodeignore`.
 6. Verify build with `bun run --cwd extensions/<new-extension-name> compile`.

@@ -29,8 +29,10 @@ jobs:
         run: |
           if [[ "${{ github.ref }}" == refs/tags/mddeck-v* ]]; then
             echo "ext=mddeck" >> "$GITHUB_OUTPUT"
+            echo "tag_version=${GITHUB_REF_NAME#mddeck-v}" >> "$GITHUB_OUTPUT"
           elif [[ "${{ github.ref }}" == refs/tags/quotadeck-v* ]]; then
             echo "ext=quotadeck" >> "$GITHUB_OUTPUT"
+            echo "tag_version=${GITHUB_REF_NAME#quotadeck-v}" >> "$GITHUB_OUTPUT"
           elif [[ -n "${{ inputs.extension }}" ]]; then
             echo "ext=${{ inputs.extension }}" >> "$GITHUB_OUTPUT"
           else
@@ -48,27 +50,49 @@ jobs:
       - name: Install dependencies
         run: bun install --frozen-lockfile
 
+      - name: Verify tag matches package.json version and resolve VSIX path
+        id: pkg
+        shell: bash
+        run: |
+          PKG_NAME="$(bun -e 'console.log((await Bun.file(process.argv[1]).json()).name)' "extensions/${{ steps.target.outputs.ext }}/package.json")"
+          PKG_VER="$(bun -e 'console.log((await Bun.file(process.argv[1]).json()).version)' "extensions/${{ steps.target.outputs.ext }}/package.json")"
+          TAG_VER="${{ steps.target.outputs.tag_version }}"
+          if [[ -n "$TAG_VER" && "$TAG_VER" != "$PKG_VER" ]]; then
+            echo "::error::Git tag version ($TAG_VER) does not match package.json version ($PKG_VER) for ${{ steps.target.outputs.ext }}"
+            exit 1
+          fi
+          VSIX_FILE="extensions/${{ steps.target.outputs.ext }}/${PKG_NAME}-${PKG_VER}.vsix"
+          echo "vsix=${VSIX_FILE}" >> "$GITHUB_OUTPUT"
+
+      - name: Lint workspace
+        run: bun run lint
+
       - name: Verify types, tests, and package
         working-directory: extensions/${{ steps.target.outputs.ext }}
         run: |
-          bunx tsc --noEmit
-          bunx tsc -p src/ui/webview/tsconfig.json --noEmit
+          bun run typecheck
+          bun run compile:prod
           bun test
           bun run package
+
+      - name: Verify exact VSIX exists
+        shell: bash
+        run: |
+          test -f "${{ steps.pkg.outputs.vsix }}"
 
       - name: Create GitHub Release (on tag push)
         if: startsWith(github.ref, 'refs/tags/')
         uses: softprops/action-gh-release@v2
         with:
           generate_release_notes: true
-          files: extensions/${{ steps.target.outputs.ext }}/*.vsix
+          files: ${{ steps.pkg.outputs.vsix }}
 
       - name: Publish to Open VSX
         env:
           OVSX_PAT: ${{ secrets.OVSX_PAT }}
         run: |
           if [ -n "$OVSX_PAT" ]; then
-            bunx ovsx publish extensions/${{ steps.target.outputs.ext }}/*.vsix -p "$OVSX_PAT"
+            bunx ovsx publish "${{ steps.pkg.outputs.vsix }}" -p "$OVSX_PAT"
           else
             echo "OVSX_PAT secret not set; skipping Open VSX publish."
           fi
@@ -78,7 +102,7 @@ jobs:
           VSCE_PAT: ${{ secrets.VSCE_PAT }}
         run: |
           if [ -n "$VSCE_PAT" ]; then
-            bunx @vscode/vsce@latest publish --packagePath extensions/${{ steps.target.outputs.ext }}/*.vsix -p "$VSCE_PAT"
+            bunx @vscode/vsce@latest publish --packagePath "${{ steps.pkg.outputs.vsix }}" -p "$VSCE_PAT"
           else
-            bunx @vscode/vsce@latest publish --oidc --packagePath extensions/${{ steps.target.outputs.ext }}/*.vsix
+            bunx @vscode/vsce@latest publish --oidc --packagePath "${{ steps.pkg.outputs.vsix }}"
           fi

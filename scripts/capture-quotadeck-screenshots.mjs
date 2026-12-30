@@ -166,22 +166,23 @@ const mockStatePayload = {
       name: 'Groq',
       status: 'live',
       sourceKind: 'Exact',
+      note: 'Manual refresh mode (click Refresh or enable quotadeck.groqAutoProbe)',
       pools: [
         {
           id: 'groq-requests',
           name: 'Requests (999/1000)',
           remainingPct: 100,
-          fiveHourPct: 100,
-          fiveHourReset: isoOffset(2),
-          fiveHourResetLabel: '2m',
+          windowLabel: 'RPD',
+          windowReset: isoOffset(120),
+          windowResetLabel: '2h',
         },
         {
           id: 'groq-tokens',
           name: 'Tokens (7927/8000)',
           remainingPct: 99,
-          fiveHourPct: 99,
-          fiveHourReset: isoOffset(1),
-          fiveHourResetLabel: '1m',
+          windowLabel: 'TPM',
+          windowReset: isoOffset(1),
+          windowResetLabel: '42s',
         },
       ],
     },
@@ -363,24 +364,25 @@ const statusBarHtml = `<!DOCTYPE html>
     padding: 0;
   }
   .tooltip-card {
-    width: 440px;
+    width: 480px;
     background: #161b22;
     border: 1px solid rgba(240,246,252,0.16);
     border-radius: 8px;
     padding: 14px 16px;
     margin: 0 24px 10px 0;
     box-shadow: 0 12px 32px rgba(0,0,0,0.5);
-    font-family: "SF Mono", Menlo, monospace;
     font-size: 12px;
-    line-height: 1.55;
+    line-height: 1.5;
   }
-  .tt-title { font-family: -apple-system, sans-serif; font-weight: 700; font-size: 13px; margin-bottom: 10px; color: #e6edf3; }
-  .tt-row { display: flex; justify-content: space-between; margin-bottom: 6px; }
-  .tt-name { color: #8b949e; width: 130px; }
-  .tt-bar { color: #3fb950; letter-spacing: 0.5px; }
+  .tt-title { font-weight: 700; font-size: 13px; margin-bottom: 10px; color: #e6edf3; }
+  table { width: 100%; border-collapse: collapse; font-family: "SF Mono", Menlo, monospace; font-size: 11.5px; }
+  th { text-align: left; color: #8b949e; font-weight: 600; font-family: -apple-system, sans-serif; font-size: 11px; padding: 0 0 6px; border-bottom: 1px solid rgba(240,246,252,0.1); }
+  td { padding: 5px 0; vertical-align: middle; }
+  .tt-name { color: #e6edf3; font-family: -apple-system, sans-serif; font-weight: 500; padding-right: 12px; }
+  .tt-bar { color: #3fb950; white-space: nowrap; padding-right: 12px; }
   .tt-bar.warn { color: #d29922; }
-  .tt-meta { color: #8b949e; font-size: 11px; margin-left: 8px; }
-  .tt-foot { border-top: 1px solid rgba(240,246,252,0.12); margin-top: 10px; padding-top: 8px; font-family: -apple-system, sans-serif; font-size: 11px; color: #2f81f7; }
+  .tt-meta { color: #8b949e; font-size: 11px; text-align: right; white-space: nowrap; }
+  .tt-foot { border-top: 1px solid rgba(240,246,252,0.12); margin-top: 10px; padding-top: 8px; font-size: 11px; color: #2f81f7; }
   .statusbar {
     width: 100%;
     height: 28px;
@@ -394,29 +396,38 @@ const statusBarHtml = `<!DOCTYPE html>
     font-size: 12px;
   }
   .sb-pill {
-    background: #9a6700;
-    color: #ffffff;
-    padding: 2px 10px;
+    color: #e6edf3;
+    padding: 2px 8px;
     border-radius: 3px;
-    font-weight: 600;
+    font-weight: 500;
+    font-variant-numeric: tabular-nums;
   }
+  .sb-warn-inline { color: #d29922; font-weight: 600; }
   .sb-muted { color: #8b949e; }
 </style>
 </head>
 <body>
   <div class="tooltip-card">
-    <div class="tt-title">QuotaDeck · Remaining Quotas</div>
-    <div class="tt-row"><span class="tt-name">Antigravity (G)</span><span class="tt-bar">██████████░░ 82%</span><span class="tt-meta">2h 25m</span></div>
-    <div class="tt-row"><span class="tt-name">Claude Code</span><span class="tt-bar warn">██░░░░░░░░░░ 16%</span><span class="tt-meta">52m</span></div>
-    <div class="tt-row"><span class="tt-name">Codex</span><span class="tt-bar">███████████░ 91%</span><span class="tt-meta">4h 25m</span></div>
-    <div class="tt-row"><span class="tt-name">GitHub Copilot</span><span class="tt-bar">█████████░░░ 76%</span><span class="tt-meta">2d</span></div>
-    <div class="tt-row"><span class="tt-name">OpenRouter</span><span class="tt-bar">$13.60 left</span><span class="tt-meta">68% of $20</span></div>
-    <div class="tt-foot">Open Dashboard · Refresh Now · Copy Summary</div>
+    <div class="tt-title">AI Usage · Showing left</div>
+    <table>
+      <thead>
+        <tr><th>Provider</th><th>Quota</th><th style="text-align:right">Reset / Window</th></tr>
+      </thead>
+      <tbody>
+        <tr><td class="tt-name">Antigravity · Gemini</td><td class="tt-bar">████████░░ 82%</td><td class="tt-meta">5h 2h 25m · W 68%</td></tr>
+        <tr><td class="tt-name">Antigravity · Claude</td><td class="tt-bar">█████░░░░░ 54%</td><td class="tt-meta">5h 3h 15m · W 41%</td></tr>
+        <tr><td class="tt-name">Claude Code · Max</td><td class="tt-bar warn">██░░░░░░░░ 16%</td><td class="tt-meta">5h 52m · W 74%</td></tr>
+        <tr><td class="tt-name">Codex · Plus</td><td class="tt-bar">█████████░ 91%</td><td class="tt-meta">5h 4h 25m · W 84%</td></tr>
+        <tr><td class="tt-name">GitHub Copilot</td><td class="tt-bar">████████░░ 76%</td><td class="tt-meta">Weekly 2d</td></tr>
+        <tr><td class="tt-name">OpenRouter</td><td class="tt-bar">$13.60</td><td class="tt-meta">68% of $20</td></tr>
+      </tbody>
+    </table>
+    <div class="tt-foot">Refresh &nbsp;&nbsp; Quick Status &nbsp;&nbsp; Dashboard</div>
   </div>
   <div class="statusbar">
     <span class="sb-muted">Ln 42, Col 18</span>
     <span class="sb-muted">UTF-8</span>
-    <span class="sb-pill">AGY: G 82% | CL 16% | CX 91% | CP 76%</span>
+    <span class="sb-pill">AGY: G 82% | <span class="sb-warn-inline">CL 16%!</span> | CX 91% | CP 76%</span>
   </div>
 </body>
 </html>`;
@@ -473,7 +484,7 @@ const addAgentHtml = `<!DOCTYPE html>
     <div class="qp-item"><span class="qp-label">DeepSeek</span><span class="qp-desc">Official API · Account balance</span></div>
     <div class="qp-item"><span class="qp-label">Cline / ClinePass</span><span class="qp-desc">Official API · 5h/Weekly limits &amp; balance</span></div>
     <div class="qp-item"><span class="qp-label">Gemini CLI</span><span class="qp-desc">Local OAuth · Re-check ~/.gemini/oauth_creds.json</span></div>
-    <div class="qp-item"><span class="qp-label">Preset API / Gateway</span><span class="qp-desc">1-Click setup: LiteLLM, OpenAI Usage, Anthropic Admin, Groq, Together</span></div>
+    <div class="qp-item"><span class="qp-label">Preset API / Gateway</span><span class="qp-desc">1-Click setup: LiteLLM, OpenAI Usage, Anthropic Admin, Together, Mistral, Fireworks, Cerebras</span></div>
     <div class="qp-item"><span class="qp-label">+ Custom HTTP / CLI Endpoint</span><span class="qp-desc">Add your own API endpoint or CLI tool</span></div>
   </div>
 </body>

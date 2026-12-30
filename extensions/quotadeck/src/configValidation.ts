@@ -79,6 +79,28 @@ export function isAllowedCustomHttpUrl(rawUrl: string): boolean {
 }
 
 const VALID_CUSTOM_ID = /^[a-z0-9][a-z0-9-_]{0,31}$/;
+export const CUSTOM_SECRET_KEY_PREFIX = 'quotadeck.secret.';
+const VALID_CUSTOM_SECRET_KEY = /^quotadeck\.secret\.[a-z0-9][a-z0-9-_]{0,63}$/i;
+const SHELL_META_RE = /[;&|`$><\r\n\0]/;
+
+/**
+ * Restricts custom provider secret keys strictly to the `quotadeck.secret.*` namespace
+ * so a custom provider can never read built-in `quotadeck.key.*` provider credentials.
+ */
+export function isAllowedCustomSecretKey(key: unknown): key is string {
+  return typeof key === 'string' && VALID_CUSTOM_SECRET_KEY.test(key.trim());
+}
+
+/**
+ * Rejects empty commands or commands containing shell metacharacters / control characters.
+ */
+export function isSafeCustomCliCommand(command: unknown): command is string {
+  if (typeof command !== 'string') {
+    return false;
+  }
+  const trimmed = command.trim();
+  return trimmed.length > 0 && trimmed.length <= 260 && !SHELL_META_RE.test(trimmed);
+}
 
 export function sanitizeCustomProviders(raw: unknown): CustomProviderConfig[] {
   if (!Array.isArray(raw)) {
@@ -136,6 +158,11 @@ export function sanitizeCustomProviders(raw: unknown): CustomProviderConfig[] {
       ? Math.max(1000, Math.min(15000, Math.round(obj.timeoutMs)))
       : 10000;
 
+    const rawCommand = typeof obj.command === 'string' ? obj.command.trim() : undefined;
+    const safeCommand = rawCommand && isSafeCustomCliCommand(rawCommand) ? rawCommand : undefined;
+    const rawSecretKey = typeof obj.secretKey === 'string' ? obj.secretKey.trim() : undefined;
+    const safeSecretKey = rawSecretKey && isAllowedCustomSecretKey(rawSecretKey) ? rawSecretKey : undefined;
+
     seenIds.add(id);
     result.push({
       id,
@@ -146,10 +173,10 @@ export function sanitizeCustomProviders(raw: unknown): CustomProviderConfig[] {
       method: obj.method === 'POST' ? 'POST' : 'GET',
       headers: Object.keys(headers).length > 0 ? headers : undefined,
       body: typeof obj.body === 'string' ? obj.body : undefined,
-      command: typeof obj.command === 'string' ? obj.command.trim() : undefined,
+      command: safeCommand,
       args,
       timeoutMs: timeoutRaw,
-      secretKey: typeof obj.secretKey === 'string' && obj.secretKey.trim() ? obj.secretKey.trim() : undefined,
+      secretKey: safeSecretKey,
       valueType,
       valueSource: valueSource === 'header' ? 'header' : undefined,
       valuePath,

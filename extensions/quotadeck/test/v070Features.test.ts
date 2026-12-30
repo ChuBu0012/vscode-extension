@@ -62,6 +62,21 @@ describe('SnapshotCacheStore (multi-window cache & lease)', () => {
       await fs.rm(dir, { recursive: true, force: true });
     }
   });
+
+  it('guarantees mutual exclusion under concurrent multi-window lease contention', async () => {
+    const dir = await fs.mkdtemp(path.join(os.tmpdir(), 'quotadeck-race-test-'));
+    try {
+      const store = new SnapshotCacheStore(dir);
+      const windows = ['win-1', 'win-2', 'win-3', 'win-4', 'win-5'];
+      const results = await Promise.all(
+        windows.map((id) => store.tryAcquirePollLease(id, 30_000, 5000))
+      );
+      const winners = results.filter(Boolean);
+      expect(winners).toHaveLength(1);
+    } finally {
+      await fs.rm(dir, { recursive: true, force: true });
+    }
+  });
 });
 
 describe('Actionable Intelligence (Reset-Ready, Ranking, Credits Rollup)', () => {

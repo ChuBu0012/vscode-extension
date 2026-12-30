@@ -68,8 +68,7 @@ async function inlineKatexCssWithFonts(katexDir: string): Promise<string> {
   const fontUrlRe = /url\(fonts\/([^)]+)\)/g;
 
   const uniqueFiles = new Set<string>();
-  let match: RegExpExecArray | null;
-  while ((match = fontUrlRe.exec(rawCss)) !== null) {
+  for (const match of rawCss.matchAll(fontUrlRe)) {
     const cleanName = match[1].replace(/['"]/g, '');
     if (cleanName.endsWith('.woff2')) {
       uniqueFiles.add(cleanName);
@@ -130,8 +129,7 @@ export async function inlineLocalImages(
 
   const imgSrcRe = /(<img\b[^>]*?\bsrc\s*=\s*)(?:"([^"]+)"|'([^']+)')/gi;
   const matchedSources = new Set<string>();
-  let m: RegExpExecArray | null;
-  while ((m = imgSrcRe.exec(articleHtml)) !== null) {
+  for (const m of articleHtml.matchAll(imgSrcRe)) {
     const src = (m[2] ?? m[3] ?? '').replace(/&amp;/g, '&');
     if (localImageMap.has(src)) {
       matchedSources.add(src);
@@ -253,9 +251,63 @@ html, body {
 `;
 }
 
-export async function writeTempPrintHtml(fileName: string, html: string): Promise<string> {
+const TEMP_PRINT_PREFIX = 'mddeck-print-';
+const STALE_TEMP_PRINT_MS = 30 * 60 * 1000; // 30 minutes
+const trackedTempPrintFiles = new Set<string>();
+
+/**
+ * Removes stale `mddeck-print-*.html` files older than `maxAgeMs` in `tmpDir`
+ * so temporary print exports do not leak on disk or leave sensitive docs behind.
+ */
+export async function sweepStaleTempPrintFiles(
+  tmpDir = os.tmpdir(),
+  maxAgeMs = STALE_TEMP_PRINT_MS,
+  nowMs = Date.now()
+): Promise<number> {
+  let removed = 0;
+  try {
+    const entries = await fs.readdir(tmpDir);
+    await Promise.all(
+      entries
+        .filter((name) => name.startsWith(TEMP_PRINT_PREFIX) && name.endsWith('.html'))
+        .map(async (name) => {
+          const fullPath = path.join(tmpDir, name);
+          try {
+            const stat = await fs.stat(fullPath);
+            if (stat.isFile() && nowMs - stat.mtimeMs >= maxAgeMs) {
+              await fs.rm(fullPath, { force: true });
+              trackedTempPrintFiles.delete(fullPath);
+              removed += 1;
+            }
+          } catch {
+            // Ignore race if file disappeared
+          }
+        })
+    );
+  } catch {
+    // Ignore tmpDir scan errors
+  }
+  return removed;
+}
+
+/**
+ * Cleans up temporary print files created during the current session.
+ */
+export async function cleanupTempPrintFiles(): Promise<void> {
+  const paths = Array.from(trackedTempPrintFiles);
+  trackedTempPrintFiles.clear();
+  await Promise.all(paths.map((p) => fs.rm(p, { force: true }).catch(() => undefined)));
+}
+
+export async function writeTempPrintHtml(
+  fileName: string,
+  html: string,
+  tmpDir = os.tmpdir()
+): Promise<string> {
+  await sweepStaleTempPrintFiles(tmpDir);
   const safeBase = fileName.replace(/[^a-zA-Z0-9._-]/g, '_').replace(/\.[^.]+$/, '') || 'mddeck';
-  const outPath = path.join(os.tmpdir(), `mddeck-print-${safeBase}-${Date.now()}.html`);
+  const outPath = path.join(tmpDir, `${TEMP_PRINT_PREFIX}${safeBase}-${Date.now()}.html`);
   await fs.writeFile(outPath, html, 'utf8');
+  trackedTempPrintFiles.add(outPath);
   return outPath;
 }

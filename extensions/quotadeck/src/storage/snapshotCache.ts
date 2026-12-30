@@ -96,32 +96,89 @@ export class SnapshotCacheStore {
     leaseMs = DEFAULT_POLL_LEASE_MS,
     nowMs = Date.now()
   ): Promise<boolean> {
-    try {
-      const raw = await fs.readFile(this.leasePath, 'utf8');
-      const existing = JSON.parse(raw) as Partial<PollLeaseData>;
-      if (
-        existing &&
-        typeof existing.ownerId === 'string' &&
-        typeof existing.expiresAtMs === 'number' &&
-        existing.ownerId !== windowId &&
-        existing.expiresAtMs > nowMs
-      ) {
-        return false;
-      }
-    } catch {
-      // Missing or malformed lease file -> safe to acquire
-    }
-
     const nextLease: PollLeaseData = {
       ownerId: windowId,
       expiresAtMs: nowMs + leaseMs,
     };
+
     try {
-      await atomicWriteJson(this.leasePath, nextLease);
-      return true;
+      await fs.mkdir(this.storageDir, { recursive: true });
     } catch {
+      return false;
+    }
+
+    const attemptExclusiveCreate = async (): Promise<'acquired' | 'exists' | 'error'> => {
+      try {
+        const handle = await fs.open(this.leasePath, 'wx');
+        try {
+          await handle.writeFile(JSON.stringify(nextLease), 'utf8');
+        } finally {
+          await handle.close();
+        }
+        return 'acquired';
+      } catch (err) {
+        const code = (err as NodeJS.ErrnoException)?.code;
+        return code === 'EEXIST' ? 'exists' : 'error';
+      }
+    };
+
+    const first = await attemptExclusiveCreate();
+    if (first === 'acquired') {
       return true;
     }
+    if (first === 'error') {
+      return false;
+    }
+
+    // Lease file exists — inspect whether it belongs to us, is active, or is stale.
+    let stale = false;
+    try {
+      const raw = await fs.readFile(this.leasePath, 'utf8');
+      if (!raw.trim()) {
+        // Guard against tiny window between wx create and writeFile completion.
+        const stat = await fs.stat(this.leasePath);
+        stale = Date.now() - stat.mtimeMs > 2000;
+      } else {
+        const existing = JSON.parse(raw) as Partial<PollLeaseData>;
+        if (
+          existing &&
+          typeof existing.ownerId === 'string' &&
+          typeof existing.expiresAtMs === 'number'
+        ) {
+          if (existing.ownerId === windowId) {
+            await atomicWriteJson(this.leasePath, nextLease);
+            return true;
+          }
+          if (existing.expiresAtMs > nowMs) {
+            return false;
+          }
+          stale = true;
+        } else {
+          stale = true;
+        }
+      }
+    } catch (err) {
+      const code = (err as NodeJS.ErrnoException)?.code;
+      if (code === 'ENOENT') {
+        stale = true;
+      } else {
+        try {
+          const stat = await fs.stat(this.leasePath);
+          stale = Date.now() - stat.mtimeMs > 2000;
+        } catch {
+          stale = true;
+        }
+      }
+    }
+
+    if (!stale) {
+      return false;
+    }
+
+    // Best-effort stale lease cleanup, then race cleanly via atomic O_CREAT|O_EXCL.
+    await fs.rm(this.leasePath, { force: true }).catch(() => undefined);
+    const retry = await attemptExclusiveCreate();
+    return retry === 'acquired';
   }
 
   async releasePollLease(windowId: string): Promise<void> {

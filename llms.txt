@@ -1,20 +1,21 @@
-# QuotaDeck & VS Code Extensions Monorepo
+# VS Code Extensions Monorepo (`pornput-s`)
 
-> QuotaDeck (`pornput-s.quotadeck`) is an open-source VS Code, Cursor, Windsurf, and Antigravity extension that monitors 5-hour/weekly AI coding quotas and API credit balances across Antigravity, Claude Code, Codex, OpenRouter, DeepSeek, Cline, and custom HTTP/CLI endpoints.
+> Open-source Bun + TypeScript + esbuild monorepo housing **QuotaDeck** (`pornput-s.quotadeck` — AI usage & rate-limit monitor) and **MDDeck** (`pornput-s.mddeck` — offline-first Markdown, KaTeX & Mermaid preview studio) for VS Code, Cursor, Windsurf, and Antigravity.
 
 Canonical repository: https://github.com/ChuBu0012/vscode-extension
-Open VSX listing: https://open-vsx.org/extension/pornput-s/quotadeck
+QuotaDeck Marketplace: https://marketplace.visualstudio.com/items?itemName=pornput-s.quotadeck
+QuotaDeck Open VSX: https://open-vsx.org/extension/pornput-s/quotadeck
+MDDeck Marketplace: https://marketplace.visualstudio.com/items?itemName=pornput-s.mddeck
+MDDeck Open VSX: https://open-vsx.org/extension/pornput-s/mddeck
 
 ## Documentation
-- [QuotaDeck Documentation](https://github.com/ChuBu0012/vscode-extension/blob/main/extensions/quotadeck/README.md): Supported providers, installation for Open VSX and Microsoft VS Code (`.vsix`), settings reference, custom endpoint schema, and FAQ.
-- [QuotaDeck Changelog](https://github.com/ChuBu0012/vscode-extension/blob/main/extensions/quotadeck/CHANGELOG.md): Version history (`0.1.0`, `0.1.1`, `0.2.0`).
+- [Monorepo Overview](https://github.com/ChuBu0012/vscode-extension/blob/main/README.md): Extensions overview, workspace structure, and Bun lint/typecheck/test/build/package commands.
+- [QuotaDeck Documentation](https://github.com/ChuBu0012/vscode-extension/blob/main/extensions/quotadeck/README.md): Supported AI agents & API providers, Status Bar, Sidebar, Dashboard, settings, security model, and FAQ.
+- [MDDeck Documentation](https://github.com/ChuBu0012/vscode-extension/blob/main/extensions/mddeck/README.md): Offline Mermaid v11 Lightbox, KaTeX math, Highlight.js code blocks, Scroll Sync, HTML/Print export, and Workspace Trust security model.
 - [Full Single-File Reference](https://github.com/ChuBu0012/vscode-extension/blob/main/llms-full.txt): Consolidated technical reference for AI assistants and answer engines.
-- [Monorepo Overview](https://github.com/ChuBu0012/vscode-extension/blob/main/README.md): Workspace structure, prerequisites, Bun build, test, and VSIX packaging commands.
 
 ## Architecture & Design
-- [UI Design System](https://github.com/ChuBu0012/vscode-extension/blob/main/Design.md): Minimalist Structural Grid specification, VS Code theme token mapping, and Status Bar layout rules.
-- [Extension Manifest](https://github.com/ChuBu0012/vscode-extension/blob/main/extensions/quotadeck/package.json): Exact command IDs, configuration schema, categories, and activation events.
-- [Engineering Invariants](https://github.com/ChuBu0012/vscode-extension/blob/main/AGENTS.md): Security, CSP, SecretStorage, and non-blocking execution constraints.
-
-## Optional
-- [QuotaDeck Specification](https://github.com/ChuBu0012/vscode-extension/blob/main/extensions/quotadeck/specs/spec.md): Functional requirements and provider integration decisions for v0.2.0.
+- [UI Design System](https://github.com/ChuBu0012/vscode-extension/blob/main/Design.md): Minimalist Structural Grid tokens, QuotaDeck & MDDeck layout specs, and security invariants.
+- [Engineering Invariants](https://github.com/ChuBu0012/vscode-extension/blob/main/AGENTS.md): Extension host isolation, CSP, SecretStorage, and workspace commands.
+- [QuotaDeck Manifest](https://github.com/ChuBu0012/vscode-extension/blob/main/extensions/quotadeck/package.json): Exact commands, application-scoped security settings, and contribution points.
+- [MDDeck Manifest](https://github.com/ChuBu0012/vscode-extension/blob/main/extensions/mddeck/package.json): Exact commands, keybindings, trust-gated settings, and contribution points.

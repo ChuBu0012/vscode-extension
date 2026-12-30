@@ -5,6 +5,14 @@ import { computeDualWindowPacing, computePoolPacing } from '../pacing';
 import { PollStatusInfo } from '../pollingPolicy';
 import { formatResetCountdown, parseAgyResetTimestamp } from '../timeFormat';
 import { HistoryPoint, MonitorConfig, ProviderSnapshot, averageRemainingPct } from '../types';
+import {
+  WebviewRouterCallbacks,
+  attachWebviewMessageRouter,
+  isAllowedExternalUrl,
+  resolveWebviewAssetUri,
+} from './webviewMessageRouter';
+
+export { isAllowedExternalUrl };
 
 export type DashboardConfigKey =
   | 'displayMode'
@@ -13,35 +21,7 @@ export type DashboardConfigKey =
   | 'pollingIntervalSeconds'
   | 'smartPolling';
 
-const ALLOWED_EXTERNAL_HOSTS = new Set([
-  'marketplace.visualstudio.com',
-  'open-vsx.org',
-  'github.com',
-]);
-
-export function isAllowedExternalUrl(rawUrl: string): boolean {
-  try {
-    const parsed = new URL(rawUrl);
-    return parsed.protocol === 'https:' && ALLOWED_EXTERNAL_HOSTS.has(parsed.hostname.toLowerCase());
-  } catch {
-    return false;
-  }
-}
-
-export interface DashboardCallbacks {
-  onRefresh: () => Promise<void>;
-  onRefreshProvider?: (providerId: string) => Promise<string | void>;
-  onClearHistory: () => Promise<void>;
-  onUpdateConfig?: (key: DashboardConfigKey, value: unknown) => Promise<void>;
-  onConnectProvider?: (providerId?: string) => Promise<string | void>;
-  onDisconnectProvider?: (providerId: string) => Promise<void>;
-  onRemoveCustomProvider?: (providerId: string) => Promise<void>;
-  onSetBudgetCap?: (providerId: string) => Promise<string | void>;
-  onEditCustomProvider?: (providerId: string) => Promise<string | void>;
-  onTestCustomProvider?: (providerId: string) => Promise<string | void>;
-  onCopySummary?: () => Promise<string | void>;
-  onExportHistory?: () => Promise<string | void>;
-}
+export type DashboardCallbacks = WebviewRouterCallbacks;
 
 export function buildDashboardStatePayload(
   snapshots: ProviderSnapshot[],
@@ -55,8 +35,10 @@ export function buildDashboardStatePayload(
     pools: s.pools.map((p) => {
       const fiveHourResetMs = parseAgyResetTimestamp(p.fiveHourReset);
       const weeklyResetMs = parseAgyResetTimestamp(p.weeklyReset);
+      const windowResetMs = parseAgyResetTimestamp(p.windowReset);
       const resetCandidates = [
         fiveHourResetMs !== null ? { ms: fiveHourResetMs, raw: p.fiveHourReset } : null,
+        windowResetMs !== null ? { ms: windowResetMs, raw: p.windowReset } : null,
         weeklyResetMs !== null ? { ms: weeklyResetMs, raw: p.weeklyReset } : null,
       ].filter((c): c is { ms: number; raw: string | undefined } => c !== null);
       resetCandidates.sort((a, b) => a.ms - b.ms);
@@ -66,8 +48,10 @@ export function buildDashboardStatePayload(
         ...p,
         weeklyResetLabel: formatResetCountdown(p.weeklyReset),
         fiveHourResetLabel: formatResetCountdown(p.fiveHourReset),
+        windowResetLabel: formatResetCountdown(p.windowReset),
         weeklyResetMs,
         fiveHourResetMs,
+        windowResetMs,
         nextResetMs: earliest ? earliest.ms : null,
         nextResetLabel: earliest ? formatResetCountdown(earliest.raw) : '--',
         pacing: computePoolPacing(p, fiveHourResetMs, weeklyResetMs),
@@ -199,115 +183,9 @@ export class DashboardPanel implements vscode.Disposable {
     this.panel.webview.html = this.buildHtml(this.panel.webview, nonce);
 
     this.panelDisposables.push(
-      this.panel.webview.onDidReceiveMessage(async (msg) => {
-        if (!msg || typeof msg !== 'object') {
-          return;
-        }
-        const message = msg as Record<string, unknown>;
-        if (message.command === 'refresh') {
-          await this.callbacks.onRefresh();
-        } else if (message.command === 'refreshProvider') {
-          let notice: string | void = undefined;
-          try {
-            if (typeof message.providerId === 'string' && this.callbacks.onRefreshProvider) {
-              notice = await this.callbacks.onRefreshProvider(message.providerId);
-            }
-          } finally {
-            this.postActionDone(typeof notice === 'string' ? notice : undefined);
-          }
-        } else if (message.command === 'clearHistory') {
-          await this.callbacks.onClearHistory();
-        } else if (message.command === 'updateConfig') {
-          const key = message.key;
-          if (
-            (key === 'displayMode' ||
-              key === 'statusBarProviders' ||
-              key === 'statusBarWarnOnWeekly' ||
-              key === 'pollingIntervalSeconds' ||
-              key === 'smartPolling') &&
-            this.callbacks.onUpdateConfig
-          ) {
-            await this.callbacks.onUpdateConfig(key, message.value);
-          }
-        } else if (message.command === 'connectProvider') {
-          let notice: string | void = undefined;
-          try {
-            if (this.callbacks.onConnectProvider) {
-              notice = await this.callbacks.onConnectProvider(
-                typeof message.providerId === 'string' ? message.providerId : undefined
-              );
-            }
-          } finally {
-            this.postActionDone(typeof notice === 'string' ? notice : undefined);
-          }
-        } else if (message.command === 'disconnectProvider') {
-          try {
-            if (typeof message.providerId === 'string' && this.callbacks.onDisconnectProvider) {
-              await this.callbacks.onDisconnectProvider(message.providerId);
-            }
-          } finally {
-            this.postActionDone();
-          }
-        } else if (message.command === 'removeCustomProvider') {
-          try {
-            if (typeof message.providerId === 'string' && this.callbacks.onRemoveCustomProvider) {
-              await this.callbacks.onRemoveCustomProvider(message.providerId);
-            }
-          } finally {
-            this.postActionDone();
-          }
-        } else if (message.command === 'setBudgetCap') {
-          let notice: string | void = undefined;
-          try {
-            if (typeof message.providerId === 'string' && this.callbacks.onSetBudgetCap) {
-              notice = await this.callbacks.onSetBudgetCap(message.providerId);
-            }
-          } finally {
-            this.postActionDone(typeof notice === 'string' ? notice : undefined);
-          }
-        } else if (message.command === 'editCustomProvider') {
-          let notice: string | void = undefined;
-          try {
-            if (typeof message.providerId === 'string' && this.callbacks.onEditCustomProvider) {
-              notice = await this.callbacks.onEditCustomProvider(message.providerId);
-            }
-          } finally {
-            this.postActionDone(typeof notice === 'string' ? notice : undefined);
-          }
-        } else if (message.command === 'testCustomProvider') {
-          let notice: string | void = undefined;
-          try {
-            if (typeof message.providerId === 'string' && this.callbacks.onTestCustomProvider) {
-              notice = await this.callbacks.onTestCustomProvider(message.providerId);
-            }
-          } finally {
-            this.postActionDone(typeof notice === 'string' ? notice : undefined);
-          }
-        } else if (message.command === 'copySummary') {
-          let notice: string | void = undefined;
-          try {
-            if (this.callbacks.onCopySummary) {
-              notice = await this.callbacks.onCopySummary();
-            }
-          } finally {
-            this.postActionDone(typeof notice === 'string' ? notice : undefined);
-          }
-        } else if (message.command === 'exportHistory') {
-          let notice: string | void = undefined;
-          try {
-            if (this.callbacks.onExportHistory) {
-              notice = await this.callbacks.onExportHistory();
-            }
-          } finally {
-            this.postActionDone(typeof notice === 'string' ? notice : undefined);
-          }
-        } else if (message.command === 'openExternal') {
-          if (typeof message.url === 'string' && isAllowedExternalUrl(message.url)) {
-            await vscode.env.openExternal(vscode.Uri.parse(message.url));
-          }
-        } else if (message.command === 'ready') {
-          this.postState();
-        }
+      attachWebviewMessageRouter(this.panel.webview, this.callbacks, {
+        postState: () => this.postState(),
+        postActionDone: (notice) => this.postActionDone(notice),
       })
     );
 
@@ -364,20 +242,9 @@ export class DashboardPanel implements vscode.Disposable {
     this.disposePanelResources();
   }
 
-  private resolveAssetUri(webview: vscode.Webview, filename: string): string {
-    if (this.extensionUri) {
-      const diskUri = vscode.Uri.joinPath(this.extensionUri, 'dist', filename);
-      if (typeof webview.asWebviewUri === 'function') {
-        return String(webview.asWebviewUri(diskUri));
-      }
-      return String(diskUri);
-    }
-    return `dist/${filename}`;
-  }
-
   private buildHtml(webview: vscode.Webview, nonce: string): string {
-    const styleUri = this.resolveAssetUri(webview, 'webview.css');
-    const scriptUri = this.resolveAssetUri(webview, 'webview.js');
+    const styleUri = resolveWebviewAssetUri(webview, this.extensionUri, 'webview.css');
+    const scriptUri = resolveWebviewAssetUri(webview, this.extensionUri, 'webview.js');
 
     return `<!DOCTYPE html>
 <html lang="en">
@@ -438,7 +305,7 @@ export class DashboardPanel implements vscode.Disposable {
           <button type="button" class="settings-item" id="cleanViewToggle" role="switch" aria-checked="false">
             <span class="settings-item-text">
               <span class="settings-item-label">Clean View</span>
-              <span class="settings-item-desc">Charts &amp; percentages only</span>
+              <span class="settings-item-desc">Charts, percentages &amp; resets only</span>
             </span>
             <span class="sb-switch-track" aria-hidden="true">
               <span class="sb-switch-thumb"></span>

@@ -2,6 +2,25 @@
 
 All notable changes to **MDDeck — Rich Docs, Math & Mermaid Studio** are documented here.
 
+## [0.4.0] - 2026-12-30
+
+### Security & Stability
+- Declared `capabilities.untrustedWorkspaces` and locked `mddeck.trustedIframeHosts` to `"scope": "application"` with `inspect().globalValue`.
+- Trust-gated workspace `mddeck.customCss` and `mddeck.customCssPath` (`restricted: true`), enforcing lexical + `realpath` symlink containment inside trusted workspace folders.
+- Enforced URI scheme allowlisting (`https:`, `http:`, `mailto:`) and workspace path containment on relative document links (`handleOpenLink`).
+- Hardened host-side HTML sanitization against self-closing/unclosed `<iframe>`, `<form>`, `srcdoc`/`formaction`, slash-prefixed event handlers, and entity-obfuscated URLs, and applied host-side sanitization to exported HTML snapshots.
+- Added automatic sweep and session cleanup of temporary `mddeck-print-*.html` files in `os.tmpdir()`.
+
+### Performance
+- Switched syntax highlighting to curated `highlight.js` (~46 core developer languages) and deduplicated `dist/renderEngine.js` across host and worker bundles, reducing Extension Host startup bundle `dist/extension.js` from **1.6 MB → 42.6 KB (-97.3%)**.
+- Added adaptive typing debounce (`150ms–500ms`) and `worker_threads` rendering (`dist/renderWorker.js`) for large Markdown documents (`> 50 KB`) with automatic synchronous fallback.
+
+### UX, Accessibility & Store Readiness
+- Replaced plain-text Topbar and Lightbox buttons with minimalist stroke-1.6 SVG icons.
+- Added keyboard `Tab` / `Shift+Tab` focus trapping and focus restoration in the Unified Lightbox modal, plus debounced `window.resize` Gantt tick decluttering.
+- Clarified Global User Settings scope inside the `Aa` Reading Popover and refined `@media print` styles (hiding code/heading chrome, preventing mid-block page breaks, wrapping wide code lines).
+- Added 4 Store Screenshots in `README.md` and expanded test coverage across 5 suites (31 unit and integration tests).
+
 ## [0.3.1] - 2026-12-27
 
 ### Fixed

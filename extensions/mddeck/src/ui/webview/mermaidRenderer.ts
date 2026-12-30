@@ -80,7 +80,9 @@ export class MermaidRenderer {
         card.dataset.mermaidStatus = 'ok';
       } catch (err) {
         const message = err instanceof Error ? err.message : String(err);
-        document.querySelectorAll('body > [id^="dmd-mermaid-"]').forEach((el) => el.remove());
+        document.querySelectorAll('body > [id^="dmd-mermaid-"]').forEach((el) => {
+          el.remove();
+        });
         stage.innerHTML =
           `<div class="md-mermaid-error">` +
           `<div class="md-mermaid-error-title">Mermaid syntax error</div>` +

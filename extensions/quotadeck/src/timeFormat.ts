@@ -12,8 +12,7 @@ export function parseDurationToIso(raw: string | undefined, nowMs = Date.now()):
   const tokenRe = /(\d+(?:\.\d+)?)(ms|h|m|s)/gi;
   let totalMs = 0;
   let matched = false;
-  let m: RegExpExecArray | null;
-  while ((m = tokenRe.exec(trimmed)) !== null) {
+  for (const m of trimmed.matchAll(tokenRe)) {
     matched = true;
     const val = Number(m[1]);
     const unit = m[2].toLowerCase();

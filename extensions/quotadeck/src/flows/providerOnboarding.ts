@@ -25,7 +25,10 @@ export const KEY_PROVIDER_LABELS: Record<string, { label: string; prompt: string
   cline: { label: 'Cline', prompt: 'Enter your Cline API / session token' },
   moonshot: { label: 'Moonshot / Kimi', prompt: 'Enter your Moonshot / Kimi API key' },
   siliconflow: { label: 'SiliconFlow', prompt: 'Enter your SiliconFlow API key' },
-  groq: { label: 'Groq', prompt: 'Enter your Groq API key (gsk_...)' },
+  groq: {
+    label: 'Groq',
+    prompt: 'Enter your Groq API key (gsk_...) — uses manual 1-token probe to read rate-limit headers',
+  },
 };
 
 export interface OnboardingDependencies {
@@ -326,7 +329,7 @@ export function createProviderOnboardingFlows(deps: OnboardingDependencies) {
     }
     skippedLocalProviderIds.delete(providerId);
     const config = readMonitorConfig();
-    const snap = await provider.fetchSnapshot(config);
+    const snap = await provider.fetchSnapshot(config, { isManual: true });
     if (snap.status === 'not_connected') {
       skippedLocalProviderIds.add(providerId);
     }

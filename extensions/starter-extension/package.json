@@ -3,10 +3,10 @@
   "displayName": "Starter Extension",
   "description": "Baseline VS Code extension boilerplate built with TypeScript and esbuild",
   "version": "0.0.1",
-  "publisher": "most-too",
+  "publisher": "pornput-s",
   "repository": {
     "type": "git",
-    "url": "https://github.com/most-too/vscode-extension"
+    "url": "https://github.com/ChuBu0012/vscode-extension"
   },
   "license": "MIT",
   "engines": {
@@ -31,6 +31,7 @@
     "compile": "bun esbuild.js",
     "compile:prod": "bun esbuild.js --production",
     "watch": "bun esbuild.js --watch",
+    "typecheck": "bunx tsc --noEmit",
     "package": "bun run compile:prod && bunx @vscode/vsce package --no-dependencies --skip-license"
   },
   "devDependencies": {

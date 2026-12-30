@@ -46,9 +46,57 @@ describe('GroqProvider & parseGroqRateLimitHeaders', () => {
     expect(pools).toHaveLength(2);
     expect(pools[0].id).toBe('groq-requests');
     expect(pools[0].remainingPct).toBe(100);
-    expect(pools[0].fiveHourReset).toBe(new Date(now + 86_400).toISOString());
+    expect(pools[0].windowLabel).toBe('RPD');
+    expect(pools[0].fiveHourPct).toBeUndefined();
+    expect(pools[0].windowReset).toBe(new Date(now + 86_400).toISOString());
     expect(pools[1].id).toBe('groq-tokens');
     expect(pools[1].remainingPct).toBe(99);
+    expect(pools[1].windowLabel).toBe('TPM');
+    expect(pools[1].fiveHourPct).toBeUndefined();
+  });
+
+  it('skips background auto-probes unless groqAutoProbe is explicitly enabled', async () => {
+    let fetchCalls = 0;
+    const provider = new GroqProvider({
+      secretStore: makeSecretStore('gsk_manual_only'),
+      nowMs: () => 1700000000000,
+      fetchImpl: async () => {
+        fetchCalls += 1;
+        return {
+          ok: true,
+          status: 200,
+          headers: new Headers({
+            'x-ratelimit-limit-requests': '1000',
+            'x-ratelimit-remaining-requests': '950',
+            'x-ratelimit-reset-requests': '2h',
+          }),
+        };
+      },
+    });
+
+    // Auto-poll with default groqAutoProbe (false) must NOT invoke fetchImpl
+    const skipped = await provider.fetchSnapshot(baseConfig, { isManual: false });
+    expect(fetchCalls).toBe(0);
+    expect(skipped.status).toBe('unavailable');
+    expect(skipped.note).toContain('Manual refresh');
+
+    // Explicit manual refresh runs probe
+    const manual = await provider.fetchSnapshot(baseConfig, { isManual: true });
+    expect(fetchCalls).toBe(1);
+    expect(manual.status).toBe('live');
+
+    // Subsequent auto-poll reuses cached snapshot without probing
+    const cachedAuto = await provider.fetchSnapshot(baseConfig, { isManual: false });
+    expect(fetchCalls).toBe(1);
+    expect(cachedAuto.status).toBe('live');
+
+    // Opt-in groqAutoProbe: true enables background probing
+    const optedIn = await provider.fetchSnapshot(
+      { ...baseConfig, groqAutoProbe: true },
+      { isManual: false }
+    );
+    expect(fetchCalls).toBe(2);
+    expect(optedIn.status).toBe('live');
   });
 
   it('returns not_connected when key is missing and clears cache on 401', async () => {

@@ -62,6 +62,32 @@ function copyStaticAssets() {
 async function main() {
   copyStaticAssets();
 
+  // Share a single compiled renderEngine.js between extension.js and renderWorker.js
+  // so markdown-it + KaTeX + highlight.js are never duplicated in the .vsix package.
+  const externalRenderEnginePlugin = {
+    name: 'external-render-engine',
+    setup(build) {
+      build.onResolve({ filter: /^\.\/renderer$/ }, (args) => {
+        if (args.importer.endsWith('renderCoordinator.ts') || args.importer.endsWith('renderWorker.ts')) {
+          return { path: './renderEngine.js', external: true };
+        }
+        return null;
+      });
+    },
+  };
+
+  const renderEngineCtx = await esbuild.context({
+    entryPoints: ['src/markdown/renderer.ts'],
+    bundle: true,
+    format: 'cjs',
+    minify: isProduction,
+    sourcemap: !isProduction,
+    sourcesContent: false,
+    platform: 'node',
+    outfile: 'dist/renderEngine.js',
+    logLevel: 'info',
+  });
+
   const extCtx = await esbuild.context({
     entryPoints: ['src/extension.ts'],
     bundle: true,
@@ -72,6 +98,20 @@ async function main() {
     platform: 'node',
     outfile: 'dist/extension.js',
     external: ['vscode'],
+    plugins: [externalRenderEnginePlugin],
+    logLevel: 'info',
+  });
+
+  const workerCtx = await esbuild.context({
+    entryPoints: ['src/markdown/renderWorker.ts'],
+    bundle: true,
+    format: 'cjs',
+    minify: isProduction,
+    sourcemap: !isProduction,
+    sourcesContent: false,
+    platform: 'node',
+    outfile: 'dist/renderWorker.js',
+    plugins: [externalRenderEnginePlugin],
     logLevel: 'info',
   });
 
@@ -89,11 +129,11 @@ async function main() {
   });
 
   if (isWatch) {
-    await Promise.all([extCtx.watch(), webviewCtx.watch()]);
+    await Promise.all([renderEngineCtx.watch(), extCtx.watch(), workerCtx.watch(), webviewCtx.watch()]);
     console.log('Watching for changes...');
   } else {
-    await Promise.all([extCtx.rebuild(), webviewCtx.rebuild()]);
-    await Promise.all([extCtx.dispose(), webviewCtx.dispose()]);
+    await Promise.all([renderEngineCtx.rebuild(), extCtx.rebuild(), workerCtx.rebuild(), webviewCtx.rebuild()]);
+    await Promise.all([renderEngineCtx.dispose(), extCtx.dispose(), workerCtx.dispose(), webviewCtx.dispose()]);
   }
 }
 

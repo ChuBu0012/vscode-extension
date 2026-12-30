@@ -230,7 +230,12 @@ function applyAppearance(): void {
   tocToggleBtn.classList.toggle('active', tocOpen);
   tocToggleBtn.setAttribute('aria-expanded', String(tocOpen));
   pinBtn.classList.toggle('active', currentPinned);
-  pinBtn.textContent = currentPinned ? 'Pinned' : 'Pin';
+  const pinLabel = document.getElementById('pinBtnLabel');
+  if (pinLabel) {
+    pinLabel.textContent = currentPinned ? 'Pinned' : 'Pin';
+  } else {
+    pinBtn.textContent = currentPinned ? 'Pinned' : 'Pin';
+  }
   pinBtn.setAttribute('aria-pressed', String(currentPinned));
   syncBtn.classList.toggle('active', currentScrollSync);
   syncBtn.setAttribute('aria-pressed', String(currentScrollSync));
@@ -858,7 +863,14 @@ window.addEventListener('message', (event: MessageEvent<HostToWebviewMessage>) =
 });
 
 applyAppearance();
+let resizeDeclutterTimer: number | null = null;
 window.addEventListener('resize', () => {
-  mermaidRenderer.declutterAllGanttTicks(articleEl);
+  if (resizeDeclutterTimer !== null) {
+    window.clearTimeout(resizeDeclutterTimer);
+  }
+  resizeDeclutterTimer = window.setTimeout(() => {
+    resizeDeclutterTimer = null;
+    mermaidRenderer.declutterAllGanttTicks(articleEl);
+  }, 120);
 });
 vscode.postMessage({ type: 'ready' });

@@ -8,3 +8,5 @@ esbuild.js
 **/*.map
 node_modules/**
 examples/*.html
+.env*
+*.vsix

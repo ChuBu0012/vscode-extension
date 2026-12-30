@@ -3,80 +3,67 @@
 ## 1. Design Philosophy
 ระบบออกแบบ UI สำหรับ VS Code Extensions ใน Monorepo นี้ยึดแนวทาง **Minimalist Structural Grid**:
 - **Hairline Grids over Heavy Cards**: ใช้เส้นแบ่งบาง `1px` แทนการซ้อนกล่องหรือเงาหนาๆ เพื่อให้หน้าจอดูโปร่ง สะอาด และอ่านข้อมูลได้เร็ว
-- **Tabular Clarity**: ตัวเลขสถิติ เปอร์เซ็นต์ และ Token count ต้องใช้ `font-variant-numeric: tabular-nums` เพื่อให้อ่านเปรียบเทียบในแนวตั้งได้ตรงกัน
-- **VS Code Native Harmony**: ใน Extension จริง Webview ต้องปรับสีตาม Theme ของผู้ใช้ผ่าน `var(--vscode-*)` โดยรองรับทั้ง **Light** และ **Dark** อย่างสมบูรณ์
-- **Calm Status Signaling**: ไม่สแปม Popups ใช้ Status Bar ที่มุมขวาล่างสำหรับการมองผ่านๆ (Glanceable) และใช้ Dashboard สำหรับการวิเคราะห์เชิงลึก
-- **No Decorative Emojis / No AI Clichés**: ห้ามใช้ Emoji ตกแต่งหรือข้อความสไตล์ AI ใน UI, Status Bar และเอกสาร ให้ใช้ SVG icons แบบเส้นบาง (stroke 1.5–1.75), ข้อความที่กระชับ, หรือ VS Code Codicons (เฉพาะใน Native VS Code UI) เท่านั้น
-- **Progressive Disclosure (UX Rule)**: ห้ามแสดงข้อมูลเชิงเทคนิคที่ผู้ใช้ไม่จำเป็นต้องเห็นตลอดเวลา (เช่น raw file paths, ชื่อไฟล์ภายใน, หรือตัวเลขซ้ำซ้อน) บนหน้าหลัก ให้แสดงเฉพาะข้อมูลหลักที่ช่วยตัดสินใจ (`% remaining`, เวลา reset) ส่วนรายละเอียดเชิงลึกให้ซ่อนไว้แสดงเฉพาะตอน Hover (Tooltip) เท่านั้น
+- **Tabular Clarity**: ตัวเลขสถิติ เปอร์เซ็นต์ และเวลานับถอยหลังใช้ `font-variant-numeric: tabular-nums` เพื่อสแกนเปรียบเทียบในแนวตั้งได้ตรงกัน
+- **VS Code Native Harmony**: Webview ปรับสีตาม Theme ของผู้ใช้ผ่าน `var(--vscode-*)` รองรับทั้ง **Light**, **Dark**, และ **High Contrast**
+- **Calm Status Signaling**: ไม่สแปม Popups ใช้ Status Bar ที่มุมขวาล่างสำหรับการมองผ่านๆ (Glanceable) และสงวนพื้นหลังเตือนสีเข้มไว้เฉพาะสถานการณ์วิกฤตจริง
+- **No Decorative Emojis / No AI Clichés**: ห้ามใช้ Emoji ตกแต่งหรือข้อความสไตล์ AI ใน UI, Status Bar และเอกสาร ใช้ SVG icons แบบเส้นบาง (`stroke-width: 1.5–1.6`), ข้อความกระชับ, หรือ VS Code Codicons (เฉพาะ Native VS Code UI)
+- **Progressive Disclosure & Signal-to-Noise**: แสดงเฉพาะข้อมูลหลักที่ช่วยตัดสินใจ (`% remaining`, `Reset time`) ซ่อนป้ายที่ไร้ข้อมูลใหม่ (เช่นคำว่า `Exact` ที่ซ้ำทุกแถว) และแสดง badge เฉพาะสถานะผิดปกติ (`Cached`, `Manual`, `Est.`) ส่วนรายละเอียดเชิงลึก (full paths, dual pacing, full timestamps) เปิดเผยเมื่อ hover tooltip
 
 ---
 
-## 2. Color Tokens
+## 2. Color Tokens & VS Code Mapping
 
-### Light Palette (Default Reference Aesthetic)
-| Token | Hex | Usage |
-|---|---|---|
-| `--bg-canvas` | `#ffffff` | พื้นหลังหลักของ Dashboard |
-| `--bg-subtle` | `#f8fafc` | พื้นหลังแถบข้าง / hover row / input |
-| `--bg-muted` | `#f1f5f9` | พื้นหลังปุ่มรอง / badge |
-| `--border` | `#e5e7eb` | เส้นแบ่งโครงสร้าง `1px` |
-| `--text-primary` | `#0f172a` | หัวข้อและตัวเลขหลัก |
-| `--text-secondary` | `#64748b` | คำอธิบายและ label |
-| `--text-faint` | `#94a3b8` | ข้อมูลเปรียบเทียบ / timestamp |
-| `--accent` | `#1d6ff2` | Primary action, active bar, progress fill |
-| `--accent-soft` | `#dbeafe` | Total capacity backdrop ในกราฟแท่ง |
-| `--positive` | `#10b981` | Delta ขาขึ้น / Exact badge |
-| `--warning` | `#f59e0b` | Estimated badge / ใกล้ถึง Limit |
-
-### Dark Palette (VS Code Dark Adaptation)
-| Token | Hex | VS Code Webview Mapping |
-|---|---|---|
-| `--bg-canvas` | `#0e1726` | `var(--vscode-editor-background)` |
-| `--bg-subtle` | `#121e2d` | `var(--vscode-sideBar-background)` |
-| `--bg-muted` | `#172638` | `var(--vscode-input-background)` |
-| `--border` | `#1f2e42` | `var(--vscode-panel-border)` |
-| `--text-primary` | `#f1f5f9` | `var(--vscode-editor-foreground)` |
-| `--text-secondary` | `#94a3b8` | `var(--vscode-descriptionForeground)` |
-| `--accent` | `#3b82f6` | `var(--vscode-button-background)` |
-| `--accent-soft` | `rgba(59, 130, 246, 0.16)` | `var(--vscode-editor-selectionBackground)` |
+| Token | Light Fallback | Dark Fallback | VS Code Webview Variable |
+|---|---|---|---|
+| `--bg-canvas` | `#ffffff` | `#0d1117` | `var(--vscode-editor-background)` |
+| `--bg-subtle` | `#f8fafc` | `#161b22` | `var(--vscode-sideBar-background)` |
+| `--bg-muted` | `#f1f5f9` | `#21262d` | `var(--vscode-input-background)` |
+| `--border` | `#e5e7eb` | `rgba(240,246,252,0.12)` | `var(--vscode-panel-border)` |
+| `--text-primary` | `#0f172a` | `#e6edf3` | `var(--vscode-editor-foreground)` |
+| `--text-secondary` | `#64748b` | `#8b949e` | `var(--vscode-descriptionForeground)` |
+| `--accent` | `#1d6ff2` | `#2f81f7` | `var(--vscode-button-background)` |
+| `--tone-healthy` | `#579b5c` | `#579b5c` | Chart-only semantic healthy fill |
+| `--tone-medium` | `#c99748` | `#c99748` | Chart-only semantic caution fill |
+| `--tone-low` | `#c96b59` | `#c96b59` | Chart-only semantic low/critical fill |
 
 ---
 
 ## 3. Typography & Scale
-- **UI Sans**: `"Sukhumvit Set", "Noto Sans Thai", -apple-system, BlinkMacSystemFont, "Inter", "Segoe UI", sans-serif`
-- **Monospace**: `"JetBrains Mono", "Fira Code", ui-monospace, SFMono-Regular, Menlo, monospace`
+- **UI Sans**: `var(--vscode-font-family, -apple-system, BlinkMacSystemFont, "Segoe UI", sans-serif)`
+- **Monospace**: `var(--vscode-editor-font-family, ui-monospace, SFMono-Regular, Menlo, monospace)`
 - **Type Scale**:
-  - Page Title (`h1`): `24px` / `700` / letter-spacing `-0.02em`
-  - KPI Metric: `28px` / `600` / `tabular-nums`
-  - Section Title: `15px` / `600`
-  - Body & Table: `13px`–`14px` / `1.5`
-  - Micro Labels & Badges: `11px`–`12px`
+  - Page Title (`h1`): `20px–24px` / `700` / letter-spacing `-0.02em`
+  - Provider / Section Title: `14px–15px` / `600`
+  - Body / Metrics: `12.5px–13.5px` / `tabular-nums`
+  - Micro Meta & Badges: `10.5px–11.5px`
 
 ---
 
-## 4. Layout Architecture (`ai-usage-monitor`)
+## 4. Product Layout Architectures
 
-1. **Top Navigation Strip** (`48px` height)
-   - แท็บหลัก: `Overview`, `Providers`, `History`, `Logs`, `Settings` (มีเส้นขีดล่างสีเข้มใต้แท็บที่เลือก)
-   - ด้านขวา: ช่องค้นหา (`⌘K`) + ปุ่ม Primary Action (`↻ Refresh`) + Theme Switcher (ใน Mockup)
-2. **Asymmetric 2-Column Overview Grid** (`64% / 36%` split คั่นด้วยเส้นแบ่งแนวตั้ง `1px`)
-   - **Left Column (Analytics & Activity)**:
-     - Header + Period Selector (`Today`, `5h Window`, `7 Days`)
-     - **3-Cell Hairline KPI Strip**: แบ่ง 3 ช่องด้วยเส้นแนวตั้ง แสดง Active Providers, Lowest Remaining %, และ Est. Tokens Today
-     - **Capacity Bar Chart**: กราฟแท่งขอบมน (`border-radius: 10px`) แสดงพื้นหลังสีอ่อน (Cap 100%) ซ้อนด้วยแท่งสีทึบ (Used / Remaining) พร้อม Interactive Hover Popover
-     - **Bottom List**: สลับดู `Sessions` หรือ `Providers` แบบ Compact Row
-   - **Right Column (Provider Inspector & Model Pool Quotas)**:
-     - Action Header (`Providers` + ปุ่ม `Refresh All`)
-     - **Provider Rows**: แสดง SVG Icon, ชื่อ Provider, แหล่งข้อมูล (`~/.claude/`, `~/.codex/`, `~/.gemini/antigravity/`) และปุ่มสถานะ/ตั้งค่าทางขวา
-     - **Model Pool Sub-bars**: หลอด Progress บาง `4px` แยกตาม Quota Pool ภายในแต่ละ Provider (เช่น Claude: `Standard` / `Fable (Opus)`, Antigravity: `Gemini` / `Claude`, Codex: `Standard`) พร้อม Footer แจ้งเวลา Reset ถัดไป
-3. **Right Status Bar (`vscode.StatusBarAlignment.Right`)**
-   - แสดงตัวเลขสั้นๆ เช่น `$(pulse) AI: C 74% | X 88% | A 62%` (ใช้ Codicon ไม่มี Emoji)
-   - Hover Tooltip แสดงรายละเอียดแยกตาม Model Pool + ป้าย `Est.` / `Exact`
-   - คลิกเพื่อเปิดหรือโฟกัสหน้า Dashboard
+### A. QuotaDeck (`extensions/quotadeck`)
+1. **Topbar (`48px`)**: Brand mark ซ้าย; ขวาประกอบด้วย `Left / Used` segmented switch, `+ Add Agent`, `Refresh`, และ Settings Gear (`⚙` → `Clean View`, `Warn on Low Weekly`).
+2. **Board Header & Filter Strip**:
+   - Compact non-truncating status line (`13:45 · Active 1m (fast) · Next 53s` บน Dashboard, `13:45 · 1m · 52s` บน Sidebar) พร้อม full explanation ใน hover tooltip.
+   - Controls: `Reload` interval select, `Smart` toggle, `List / Grid` layout switch, provider filter pills, และ `Collapse All` (แสดงเฉพาะเมื่อมี multi-pool cards).
+3. **Adaptive Provider Cards**:
+   - **Single-Pool Providers** (`Claude Code · Max`, `Codex · Plus`, `GitHub Copilot · Premium`, `OpenRouter`): ยุบเป็น **Inline Single-Row Card** ไม่ซ้ำชื่อหรือ `%` 2 ชั้น.
+   - **Multi-Pool Providers** (`Antigravity`, `Groq`): ซ่อน `%` รวมตอนกาง และแสดง **Bottleneck (`Min %`)** เฉพาะตอนพับการ์ด เพื่อไม่กลบพูลที่เหลือ `0%`.
+   - **Clean View**: ซ่อน chrome/ปุ่มทั้งหมด แต่ยังคง `%`, progress bar, Weekly mini donut, และ `Resets <time>`.
+4. **Collapsible Usage History**: Insights strip (`Avg`, `Low`/`Peak`, `Burn`, `Delta`), Provider/Window filters, `24H / 7D / 30D` range tabs, responsive non-wrapping bar chart พร้อม hover popover, `Copy Summary`, และ `Export` (CSV/JSON).
+5. **Tiered Calm Status Bar & Tooltip**:
+   - สาด `statusBarItem.warningBackground` เฉพาะเมื่อมีตัว `0%` (Depleted) หรือทุกตัวที่เปิดบน Status Bar ต่ำพร้อมกัน; หากต่ำแค่บางตัวโดยยังมี agent อื่นเหลือให้ใช้เครื่องหมายเบาๆ (`CL 16%!`) แทน.
+   - Hover Tooltip ใช้ **Markdown Table** แสดงทุก live pool อย่างเป็นระเบียบพร้อม quick action links (`Refresh`, `Quick Status`, `Dashboard`).
+
+### B. MDDeck (`extensions/mddeck`)
+1. **Minimalist `1px` Topbar**: ไอคอน SVG เส้นบาง (`stroke-width: 1.5–1.6`) สำหรับ `TOC` (พร้อม count badge), ชื่อไฟล์, `Source`, `Pin`, `Sync`, `Aa` Reading Popover (ระบุชัดว่า Applies globally via VS Code User Settings), และ `Export` dropdown.
+2. **Workspace Canvas**: Collapsible TOC drawer ด้านซ้าย (พร้อม Thai+English word count & reading time footer) คู่กับ centered reading column (`Normal` / `Wide`) และ Theme presets (`Native` / `GitHub` / `Editorial`).
+3. **Unified Accessible Lightbox**: Modal สำหรับทั้ง Mermaid vector SVG และ Markdown images พร้อม SVG icon controls (`-`, `+`, `Reset`, `Source`, `Copy SVG`, `Save PNG`, `Close`), keyboard shortcuts (`+`/`-`/`0`/`S`/`Esc`), และ `Tab`/`Shift+Tab` focus trap พร้อมคืน focus เมื่อปิด.
+4. **Print / PDF Readiness**: `@media print` ซ่อน UI chrome ทั้งหมด (รวม `.md-code-actions`, `.md-heading-anchor`), ป้องกันการตัดหน้ากลาง Mermaid/code/alert/frontmatter, และ wrap โค้ดไม่ให้ล้นขอบกระดาษ.
 
 ---
 
-## 5. Data Reliability & Webview Security Rules
-- **Transparency**: แสดงป้ายกำกับ `Exact` (ดึงจาก Official API/CLI) หรือ `Est.` (คำนวณจาก Local Logs เทียบกับ Cap) เสมอ
-- **Webview Security**: เมื่อพัฒนาเป็น Extension จริง ต้องใช้ Strict CSP + Cryptographic Nonce, `localResourceRoots`, และ `webview.asWebviewUri()`
-- **No Unsolicited Popups**: ห้ามเด้ง Notification แจ้งเตือนอัตโนมัติ ให้แสดงสถานะผ่าน Status Bar และ Dashboard เท่านั้น
+## 5. Security & Reliability Invariants
+- **Strict CSP + Nonces**: ทุก Webview ใช้ per-session cryptographic nonce, `default-src 'none'`, `localResourceRoots`, และ `webview.asWebviewUri()`.
+- **Untrusted Workspace Safety**: Settings ที่มีความเสี่ยงด้านคำสั่ง/ความลับ/iframe (`quotadeck.customProviders`, `quotadeck.groqProbeModel`, `quotadeck.groqAutoProbe`, `mddeck.trustedIframeHosts`) ล็อกด้วย `"scope": "application"` + `inspect().globalValue`; `mddeck.customCssPath` จาก workspace ใช้ได้เฉพาะใน trusted workspace และต้องอยู่ภายใน workspace root เท่านั้น (ตรวจสอบ symlink ด้วย `realpath`).
+- **No Unsolicited Popups**: ห้ามเด้ง `showInformationMessage` โดยไม่ได้รับ opt-in ให้สื่อสารผ่าน Status Bar และ Output Channel.

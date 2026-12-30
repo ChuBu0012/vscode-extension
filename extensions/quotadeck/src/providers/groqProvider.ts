@@ -1,10 +1,18 @@
 import { SecretStore, providerSecretKey } from '../secrets';
 import { parseDurationToIso } from '../timeFormat';
-import { ModelPoolSnapshot, MonitorConfig, ProviderSnapshot, QuotaProvider } from '../types';
+import {
+  FetchSnapshotOptions,
+  ModelPoolSnapshot,
+  MonitorConfig,
+  ProviderSnapshot,
+  QuotaProvider,
+} from '../types';
 
 const GROQ_CHAT_URL = 'https://api.groq.com/openai/v1/chat/completions';
 const GROQ_MODELS_URL = 'https://api.groq.com/openai/v1/models';
 const DEFAULT_GROQ_PROBE_MODEL = 'openai/gpt-oss-120b';
+const GROQ_RPD_WINDOW_MS = 24 * 60 * 60 * 1000;
+const GROQ_TPM_WINDOW_MS = 60 * 1000;
 const PREFERRED_CHAT_MODELS = [
   'openai/gpt-oss-120b',
   'openai/gpt-oss-20b',
@@ -42,8 +50,9 @@ export function parseGroqRateLimitHeaders(headers: HeaderLookup, nowMs = Date.no
       id: 'groq-requests',
       name: `Requests (${reqRemaining}/${reqLimit})`,
       remainingPct: pct,
-      fiveHourPct: pct,
-      fiveHourReset: parseDurationToIso(reqReset, nowMs),
+      windowLabel: 'RPD',
+      windowDurationMs: GROQ_RPD_WINDOW_MS,
+      windowReset: parseDurationToIso(reqReset, nowMs),
     });
   }
 
@@ -56,8 +65,9 @@ export function parseGroqRateLimitHeaders(headers: HeaderLookup, nowMs = Date.no
       id: 'groq-tokens',
       name: `Tokens (${tokRemaining}/${tokLimit})`,
       remainingPct: pct,
-      fiveHourPct: pct,
-      fiveHourReset: parseDurationToIso(tokReset, nowMs),
+      windowLabel: 'TPM',
+      windowDurationMs: GROQ_TPM_WINDOW_MS,
+      windowReset: parseDurationToIso(tokReset, nowMs),
     });
   }
 
@@ -83,7 +93,7 @@ export class GroqProvider implements QuotaProvider {
     this.deps = deps;
   }
 
-  async fetchSnapshot(config: MonitorConfig): Promise<ProviderSnapshot> {
+  async fetchSnapshot(config: MonitorConfig, options?: FetchSnapshotOptions): Promise<ProviderSnapshot> {
     const apiKey = (await this.deps.secretStore.get(providerSecretKey(this.id)))?.trim();
     if (!apiKey) {
       this.cachedSnapshot = null;
@@ -96,6 +106,26 @@ export class GroqProvider implements QuotaProvider {
         pools: [],
         requiresConnect: true,
         note: 'Add Groq API key in + Add Agent',
+      };
+    }
+
+    // Manual-first policy: skip background 1-token inference probes unless user explicitly opted in.
+    const isManual = options?.isManual !== false;
+    if (!isManual && config.groqAutoProbe !== true) {
+      if (this.cachedSnapshot) {
+        return {
+          ...this.cachedSnapshot,
+          note: 'Manual refresh mode (click Refresh or enable quotadeck.groqAutoProbe)',
+        };
+      }
+      return {
+        id: this.id,
+        shortCode: 'GQ',
+        name: 'Groq',
+        status: 'unavailable',
+        sourceKind: 'Unavailable',
+        pools: [],
+        note: 'Manual refresh only (1-token probe) — click Refresh or enable quotadeck.groqAutoProbe',
       };
     }
 

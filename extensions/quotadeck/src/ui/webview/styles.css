@@ -159,13 +159,61 @@ body.clean-view .pr-sub,
 body.clean-view .pr-menu-wrap,
 body.clean-view .pr-toggle-btn,
 body.clean-view .sb-switch-btn,
-body.clean-view .pool-meta,
+body.clean-view .pool-win-tag,
+body.clean-view .pacing-badge,
 body.clean-view #toggleAllProvidersBtn,
 body.clean-view .collapsible-block .section-actions,
 body.clean-view .collapsible-block .section-header,
 body.clean-view .insights-strip,
 body.clean-view .board-footer {
   display: none !important;
+}
+body.clean-view .pool-reset::before {
+  content: none;
+  margin: 0;
+}
+.pr-pool-sub {
+  font-size: 0.75rem;
+  font-weight: 500;
+  color: var(--text-secondary);
+}
+.pr-status-pill {
+  font-size: 0.62rem;
+  font-weight: 600;
+  color: var(--text-secondary);
+  border: 1px solid var(--border);
+  background: var(--bg-subtle);
+  padding: 0.04rem 0.35rem;
+  border-radius: 4px;
+  vertical-align: middle;
+}
+.pr-status-pill.warn {
+  color: var(--warning);
+  border-color: var(--warning);
+}
+.pr-min-pct {
+  font-size: 0.78rem;
+  opacity: 0.95;
+}
+.single-pool-body {
+  margin-top: 0.52rem;
+  padding-left: 2.7rem;
+}
+.provider-stack.grid-layout .single-pool-body {
+  padding-left: 0;
+  margin-top: 0.65rem;
+}
+body.sidebar-mode .single-pool-body {
+  padding-left: 0;
+  margin-top: 0.45rem;
+}
+.pool-reset {
+  color: var(--text-secondary);
+}
+.pool-win-tag + .pool-reset::before {
+  content: '·';
+  margin-right: 0.35rem;
+  opacity: 0.6;
 }
 .pin-badge {
   font-size: 0.62rem;
@@ -233,9 +281,14 @@ body.sidebar-mode .pool-list { padding-left: 0; margin-top: 0.5rem; gap: 0.55rem
 body.sidebar-mode .pool-name { font-size: 0.74rem; }
 body.sidebar-mode .pool-val { font-size: 0.74rem; }
 body.sidebar-mode .pr-sub,
-body.sidebar-mode .pool-meta,
+body.sidebar-mode .pool-win-tag,
+body.sidebar-mode .pacing-badge,
 body.sidebar-mode .sb-switch-btn {
   display: none !important;
+}
+body.sidebar-mode .pool-reset::before {
+  content: none;
+  margin: 0;
 }
 .btn-icon.spin { animation: spin 0.9s linear infinite; }
 @keyframes spin { from { transform: rotate(0deg); } to { transform: rotate(360deg); } }
@@ -837,7 +890,7 @@ body.clean-view .credits-rollup { display: none; }
 }
 
 @media (max-width: 600px) {
-  .pool-list { padding-left: 0; }
+  .pool-list, .single-pool-body { padding-left: 0; }
   .provider-row { flex-wrap: wrap; align-items: flex-start; }
   .board-header { flex-wrap: wrap; }
   .board-title-group { flex-wrap: wrap; }

@@ -1,6 +1,10 @@
 import { execFile } from 'child_process';
 import { promisify } from 'util';
-import { isAllowedCustomHttpUrl } from '../configValidation';
+import {
+  isAllowedCustomHttpUrl,
+  isAllowedCustomSecretKey,
+  isSafeCustomCliCommand,
+} from '../configValidation';
 import { SecretStore } from '../secrets';
 import { parseDurationToIso } from '../timeFormat';
 import { CustomProviderConfig, ModelPoolSnapshot, ProviderSnapshot } from '../types';
@@ -68,12 +72,13 @@ export interface CustomRunnerDeps {
 }
 
 async function defaultRunCli(cmd: string, args: string[], timeoutMs: number): Promise<string> {
-  const isWin = process.platform === 'win32';
-  const useShell = isWin && /\.(cmd|bat)$/i.test(cmd);
+  if (!isSafeCustomCliCommand(cmd)) {
+    throw new Error('Custom CLI command contains disallowed characters');
+  }
   const { stdout } = await execFileAsync(cmd, args, {
     timeout: timeoutMs,
     windowsHide: true,
-    shell: useShell,
+    shell: false,
   });
   return stdout;
 }
@@ -86,6 +91,9 @@ export async function fetchCustomProviderSnapshot(
   try {
     let secretVal: string | undefined;
     if (cfg.secretKey && deps?.secretStore) {
+      if (!isAllowedCustomSecretKey(cfg.secretKey)) {
+        throw new Error('Custom provider secretKey must use the quotadeck.secret.* namespace');
+      }
       secretVal = (await deps.secretStore.get(cfg.secretKey))?.trim();
       if (!secretVal) {
         return {
@@ -147,8 +155,8 @@ export async function fetchCustomProviderSnapshot(
         clearTimeout(timer);
       }
     } else {
-      if (!cfg.command) {
-        throw new Error('Custom CLI provider requires a command');
+      if (!cfg.command || !isSafeCustomCliCommand(cfg.command)) {
+        throw new Error('Custom CLI provider requires a valid command');
       }
       const runCli = deps?.runCli ?? defaultRunCli;
       const stdout = await runCli(cfg.command, cfg.args ?? [], cfg.timeoutMs ?? 10000);

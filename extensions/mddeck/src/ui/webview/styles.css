@@ -1341,6 +1341,36 @@ body[data-color-kind="dark"] .md-lightbox-canvas svg .grid .tick text {
   transform: translateY(0);
 }
 
+.md-ui-icon {
+  width: 13px;
+  height: 13px;
+  flex-shrink: 0;
+  display: inline-block;
+}
+
+.md-btn,
+.md-icon-btn {
+  display: inline-flex;
+  align-items: center;
+  gap: 5px;
+}
+
+.md-btn:focus-visible,
+.md-icon-btn:focus-visible,
+.md-seg-btn:focus-visible,
+.md-dropdown-item:focus-visible {
+  outline: 1.5px solid var(--md-accent);
+  outline-offset: 1px;
+}
+
+.md-popover-scope-note {
+  font-size: 11px;
+  color: var(--md-text-muted);
+  padding: 2px 4px 8px;
+  margin-bottom: 6px;
+  border-bottom: 1px solid var(--md-border);
+}
+
 /* Print / Save-as-PDF Styles */
 @media print {
   html,
@@ -1356,6 +1386,8 @@ body[data-color-kind="dark"] .md-lightbox-canvas svg .grid .tick text {
   .md-lightbox,
   .md-toast,
   .md-copy-btn,
+  .md-code-actions,
+  .md-heading-anchor,
   .md-mermaid-toolbar {
     display: none !important;
   }
@@ -1369,10 +1401,29 @@ body[data-color-kind="dark"] .md-lightbox-canvas svg .grid .tick text {
     max-width: 100%;
   }
 
+  h1,
+  h2,
+  h3,
+  h4,
+  h5,
+  h6 {
+    break-after: avoid;
+    page-break-after: avoid;
+  }
+
+  .md-code-block pre {
+    white-space: pre-wrap;
+    overflow-wrap: anywhere;
+  }
+
   .md-mermaid-card,
   .md-code-block,
   .md-alert,
-  .md-table-wrap {
+  .md-table-wrap,
+  .md-fm-card,
+  .md-details,
+  blockquote {
     break-inside: avoid;
+    page-break-inside: avoid;
   }
 }

@@ -2,11 +2,8 @@ import * as crypto from 'crypto';
 import * as vscode from 'vscode';
 import { PollStatusInfo } from '../pollingPolicy';
 import { HistoryPoint, MonitorConfig, ProviderSnapshot } from '../types';
-import {
-  DashboardCallbacks,
-  buildDashboardStatePayload,
-  isAllowedExternalUrl,
-} from './dashboardPanel';
+import { DashboardCallbacks, buildDashboardStatePayload } from './dashboardPanel';
+import { attachWebviewMessageRouter, resolveWebviewAssetUri } from './webviewMessageRouter';
 
 export interface SidebarViewCallbacks extends DashboardCallbacks {
   onOpenDashboard: () => Promise<void>;
@@ -44,97 +41,9 @@ export class SidebarViewProvider implements vscode.WebviewViewProvider, vscode.D
     webviewView.webview.html = this.buildHtml(webviewView.webview, nonce);
 
     this.viewDisposables.push(
-      webviewView.webview.onDidReceiveMessage(async (msg) => {
-        if (!msg || typeof msg !== 'object') {
-          return;
-        }
-        const message = msg as Record<string, unknown>;
-        if (message.command === 'refresh') {
-          await this.callbacks.onRefresh();
-        } else if (message.command === 'refreshProvider') {
-          let notice: string | void = undefined;
-          try {
-            if (typeof message.providerId === 'string' && this.callbacks.onRefreshProvider) {
-              notice = await this.callbacks.onRefreshProvider(message.providerId);
-            }
-          } finally {
-            this.postActionDone(typeof notice === 'string' ? notice : undefined);
-          }
-        } else if (message.command === 'openDashboard') {
-          await this.callbacks.onOpenDashboard();
-        } else if (message.command === 'updateConfig') {
-          const key = message.key;
-          if (
-            (key === 'displayMode' ||
-              key === 'statusBarProviders' ||
-              key === 'statusBarWarnOnWeekly' ||
-              key === 'pollingIntervalSeconds' ||
-              key === 'smartPolling') &&
-            this.callbacks.onUpdateConfig
-          ) {
-            await this.callbacks.onUpdateConfig(key, message.value);
-          }
-        } else if (message.command === 'connectProvider') {
-          let notice: string | void = undefined;
-          try {
-            if (this.callbacks.onConnectProvider) {
-              notice = await this.callbacks.onConnectProvider(
-                typeof message.providerId === 'string' ? message.providerId : undefined
-              );
-            }
-          } finally {
-            this.postActionDone(typeof notice === 'string' ? notice : undefined);
-          }
-        } else if (message.command === 'disconnectProvider') {
-          try {
-            if (typeof message.providerId === 'string' && this.callbacks.onDisconnectProvider) {
-              await this.callbacks.onDisconnectProvider(message.providerId);
-            }
-          } finally {
-            this.postActionDone();
-          }
-        } else if (message.command === 'removeCustomProvider') {
-          try {
-            if (typeof message.providerId === 'string' && this.callbacks.onRemoveCustomProvider) {
-              await this.callbacks.onRemoveCustomProvider(message.providerId);
-            }
-          } finally {
-            this.postActionDone();
-          }
-        } else if (message.command === 'setBudgetCap') {
-          let notice: string | void = undefined;
-          try {
-            if (typeof message.providerId === 'string' && this.callbacks.onSetBudgetCap) {
-              notice = await this.callbacks.onSetBudgetCap(message.providerId);
-            }
-          } finally {
-            this.postActionDone(typeof notice === 'string' ? notice : undefined);
-          }
-        } else if (message.command === 'editCustomProvider') {
-          let notice: string | void = undefined;
-          try {
-            if (typeof message.providerId === 'string' && this.callbacks.onEditCustomProvider) {
-              notice = await this.callbacks.onEditCustomProvider(message.providerId);
-            }
-          } finally {
-            this.postActionDone(typeof notice === 'string' ? notice : undefined);
-          }
-        } else if (message.command === 'testCustomProvider') {
-          let notice: string | void = undefined;
-          try {
-            if (typeof message.providerId === 'string' && this.callbacks.onTestCustomProvider) {
-              notice = await this.callbacks.onTestCustomProvider(message.providerId);
-            }
-          } finally {
-            this.postActionDone(typeof notice === 'string' ? notice : undefined);
-          }
-        } else if (message.command === 'openExternal') {
-          if (typeof message.url === 'string' && isAllowedExternalUrl(message.url)) {
-            await vscode.env.openExternal(vscode.Uri.parse(message.url));
-          }
-        } else if (message.command === 'ready') {
-          this.postState();
-        }
+      attachWebviewMessageRouter(webviewView.webview, this.callbacks, {
+        postState: () => this.postState(),
+        postActionDone: (notice) => this.postActionDone(notice),
       })
     );
 
@@ -194,20 +103,9 @@ export class SidebarViewProvider implements vscode.WebviewViewProvider, vscode.D
     this.disposeViewResources();
   }
 
-  private resolveAssetUri(webview: vscode.Webview, filename: string): string {
-    if (this.extensionUri) {
-      const diskUri = vscode.Uri.joinPath(this.extensionUri, 'dist', filename);
-      if (typeof webview.asWebviewUri === 'function') {
-        return String(webview.asWebviewUri(diskUri));
-      }
-      return String(diskUri);
-    }
-    return `dist/${filename}`;
-  }
-
   private buildHtml(webview: vscode.Webview, nonce: string): string {
-    const styleUri = this.resolveAssetUri(webview, 'webview.css');
-    const scriptUri = this.resolveAssetUri(webview, 'webview.js');
+    const styleUri = resolveWebviewAssetUri(webview, this.extensionUri, 'webview.css');
+    const scriptUri = resolveWebviewAssetUri(webview, this.extensionUri, 'webview.js');
 
     return `<!DOCTYPE html>
 <html lang="en">

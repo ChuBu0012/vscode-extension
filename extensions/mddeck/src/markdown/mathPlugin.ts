@@ -48,9 +48,9 @@ function latexParenInline(state: StateInline, silent: boolean): boolean {
   const isDisplay = next === '[';
   const closeDelim = isDisplay ? '\\]' : '\\)';
   const start = state.pos + 2;
-  let match = start;
+  let match = state.src.indexOf(closeDelim, start);
 
-  while ((match = state.src.indexOf(closeDelim, match)) !== -1) {
+  while (match !== -1) {
     // Ensure backslash before closing delim is not itself escaped
     let backslashes = 0;
     let pos = match - 1;
@@ -61,7 +61,7 @@ function latexParenInline(state: StateInline, silent: boolean): boolean {
     if (backslashes % 2 === 0) {
       break;
     }
-    match += 2;
+    match = state.src.indexOf(closeDelim, match + 2);
   }
 
   if (match === -1) {
@@ -91,8 +91,8 @@ function mathInline(state: StateInline, silent: boolean): boolean {
   const isDouble = state.src[state.pos + 1] === '$';
   if (isDouble) {
     const start = state.pos + 2;
-    let match = start;
-    while ((match = state.src.indexOf('$$', match)) !== -1) {
+    let match = state.src.indexOf('$$', start);
+    while (match !== -1) {
       let pos = match - 1;
       while (pos >= start && state.src[pos] === '\\') {
         pos -= 1;
@@ -100,7 +100,7 @@ function mathInline(state: StateInline, silent: boolean): boolean {
       if ((match - pos) % 2 === 1) {
         break;
       }
-      match += 2;
+      match = state.src.indexOf('$$', match + 2);
     }
     if (match === -1 || match === start) {
       return false;
@@ -124,8 +124,8 @@ function mathInline(state: StateInline, silent: boolean): boolean {
   }
 
   const start = state.pos + 1;
-  let match = start;
-  while ((match = state.src.indexOf('$', match)) !== -1) {
+  let match = state.src.indexOf('$', start);
+  while (match !== -1) {
     let pos = match - 1;
     while (pos >= start && state.src[pos] === '\\') {
       pos -= 1;
@@ -133,7 +133,7 @@ function mathInline(state: StateInline, silent: boolean): boolean {
     if ((match - pos) % 2 === 1) {
       break;
     }
-    match += 1;
+    match = state.src.indexOf('$', match + 1);
   }
 
   if (match === -1) {

@@ -159,16 +159,18 @@ function createMockDom(html: string) {
     contains(c: string) { return this.set.has(c); }
   }
 
-  class MockElement {
+    class MockElement {
     id: string;
     textContent = '';
     private _innerHTML = '';
     value = '';
     disabled = false;
+    hidden = false;
     style: Record<string, string> = {};
     classList = new MockClassList();
     listeners = new Map<string, Array<(ev?: unknown) => void>>();
     attrs = new Map<string, string>();
+    parent: MockElement | null = null;
     private parsedChildren: MockElement[] = [];
 
     constructor(id: string) { this.id = id; }
@@ -178,13 +180,12 @@ function createMockDom(html: string) {
       this._innerHTML = val;
       this.parsedChildren = [];
       const tagRegex = /<[a-zA-Z0-9-]+([^>]*)>/g;
-      let match: RegExpExecArray | null;
-      while ((match = tagRegex.exec(val)) !== null) {
+      for (const match of val.matchAll(tagRegex)) {
         const attrStr = match[1];
         const child = new MockElement('');
+        child.parent = this;
         const attrRegex = /([a-zA-Z0-9-:]+)="([^"]*)"/g;
-        let am: RegExpExecArray | null;
-        while ((am = attrRegex.exec(attrStr)) !== null) {
+        for (const am of attrStr.matchAll(attrRegex)) {
           const [, k, v] = am;
           child.attrs.set(k, v);
           if (k === 'id') {
@@ -204,10 +205,39 @@ function createMockDom(html: string) {
       this.listeners.set(type, arr);
     }
     dispatch(type: string, ev?: unknown) {
-      for (const cb of this.listeners.get(type) ?? []) cb(ev);
+      let stopped = false;
+      const eventObj = (ev && typeof ev === 'object' ? ev : {}) as Record<string, unknown>;
+      if (!eventObj.target) {
+        eventObj.target = this;
+      }
+      if (typeof eventObj.stopPropagation !== 'function') {
+        eventObj.stopPropagation = () => {
+          stopped = true;
+        };
+      }
+      for (const cb of this.listeners.get(type) ?? []) {
+        cb(eventObj);
+      }
+      if (!stopped && this.parent && type === 'click') {
+        this.parent.dispatch(type, eventObj);
+      }
+    }
+    closest(sel: string): MockElement | null {
+      const attrMatch = /^\[([a-zA-Z0-9-:]+)(?:="([^"]*)")?\]$/.exec(sel);
+      if (attrMatch) {
+        const [, attr, val] = attrMatch;
+        const got = this.getAttribute(attr);
+        if (val !== undefined ? got === val : got !== null) {
+          return this;
+        }
+      }
+      return this.parent ? this.parent.closest(sel) : null;
     }
     getAttribute(k: string) { return this.attrs.get(k) ?? null; }
     setAttribute(k: string, v: string) { this.attrs.set(k, v); }
+    querySelector(sel: string): MockElement | null {
+      return this.querySelectorAll(sel)[0] ?? null;
+    }
     querySelectorAll(sel: string): MockElement[] {
       if (sel.startsWith('.')) {
         const cls = sel.slice(1);
@@ -347,15 +377,16 @@ describe('StatusBarController & DashboardPanel & extension.ts', () => {
 
     const md = lastCreatedStatusBarItem?.tooltip as MockMarkdownString;
     expect(md.value).toContain('AI Usage');
+    expect(md.value).toContain('| Provider | Quota | Reset / Window |');
     expect(md.value).toContain('Gemini Models');
     expect(md.value).toContain('**93% left**');
-    expect(md.value).toContain('57%');
-    expect(md.value).not.toContain('Claude and GPT models');
-    expect(md.value).toContain('████████████'.slice(0, Math.round(93 / 100 * 12)));
+    expect(md.value).toContain('W 57%');
+    expect(md.value).toContain('Claude and GPT models');
+    expect(md.value).toContain('██████████'.slice(0, Math.round((93 / 100) * 10)));
     expect(md.value).not.toContain('Coming soon');
     expect(md.value).toContain('command:quotadeck.refresh');
 
-    // Shows AGY + CL + CX in remaining mode and respects 'used' mode + statusBarProviders filter
+    // Shows AGY + CL + CX in remaining mode; depleted (0%) escalates warning background
     const allLive: ProviderSnapshot[] = [
       sampleSnapshots[0],
       {
@@ -378,6 +409,26 @@ describe('StatusBarController & DashboardPanel & extension.ts', () => {
 
     sb.update(allLive, { ...sampleConfig, displayMode: 'remaining', statusBarProviders: ['agy-gemini', 'claude', 'codex'], statusBarWarnOnWeekly: false });
     expect(lastCreatedStatusBarItem?.text).toBe('$(warning) AGY: G 93% | CL 55% | CX 0%');
+    expect((lastCreatedStatusBarItem?.backgroundColor as MockThemeColor)?.id).toBe('statusBarItem.warningBackground');
+
+    // Tiered Calm Signal: subset low (16%) while another displayed provider is healthy (93%)
+    // uses subtle inline `!` without turning the whole Status Bar orange!
+    sb.update(
+      [
+        sampleSnapshots[0],
+        {
+          id: 'claude',
+          shortCode: 'CL',
+          name: 'Claude Code',
+          status: 'live',
+          sourceKind: 'Exact',
+          pools: [{ id: 'claude-main', name: 'Claude (Pro)', remainingPct: 16, fiveHourPct: 16, weeklyPct: 80 }],
+        },
+      ],
+      { ...sampleConfig, displayMode: 'remaining', statusBarProviders: ['agy-gemini', 'claude'], statusBarWarnOnWeekly: false }
+    );
+    expect(lastCreatedStatusBarItem?.text).toBe('$(pulse) AGY: G 93% | CL 16%!');
+    expect(lastCreatedStatusBarItem?.backgroundColor).toBeUndefined();
 
     // Hiding codex from statusBarProviders removes CX and clears warning color
     sb.update(allLive, { ...sampleConfig, displayMode: 'used', statusBarProviders: ['agy-gemini', 'claude'], statusBarWarnOnWeekly: false });
@@ -425,11 +476,11 @@ describe('StatusBarController & DashboardPanel & extension.ts', () => {
     // Includes agy-claude in tooltip when explicitly enabled, and shows hidden note when none pinned
     sb.update(allLive, { ...sampleConfig, statusBarProviders: ['agy-gemini', 'agy-claude'] });
     expect(lastCreatedStatusBarItem?.text).toBe('$(pulse) AGY: G 93% | AGY-C 100%');
-    expect((lastCreatedStatusBarItem?.tooltip as MockMarkdownString).value).toContain('Claude and GPT models');
+    expect((lastCreatedStatusBarItem!.tooltip as MockMarkdownString).value).toContain('Claude and GPT models');
 
     sb.update(allLive, { ...sampleConfig, statusBarProviders: [] });
     expect(lastCreatedStatusBarItem?.text).toBe('$(pulse) AI: --');
-    expect((lastCreatedStatusBarItem?.tooltip as MockMarkdownString).value).toContain('hidden from the Status Bar');
+    expect((lastCreatedStatusBarItem!.tooltip as MockMarkdownString).value).toContain('hidden from the Status Bar');
 
     sb.dispose();
     expect(lastCreatedStatusBarItem?.disposed).toBe(true);
@@ -469,6 +520,16 @@ describe('StatusBarController & DashboardPanel & extension.ts', () => {
     expect(dom.elements.has('statusBarToggles')).toBe(false);
     expect(dom.elements.get('providerFilterTabs')!.innerHTML).toContain('Claude Code');
     expect(dom.elements.get('quotaBreakdown')!.innerHTML).toContain('Antigravity');
+    expect(dom.elements.get('quotaBreakdown')!.innerHTML).toContain('provider-block multi-pool');
+    // Multi-pool card hides redundant header percentage when expanded and suppresses zero-entropy "Exact"
+    expect(dom.elements.get('quotaBreakdown')!.innerHTML).not.toContain('pr-min-pct');
+    expect(dom.elements.get('quotaBreakdown')!.innerHTML).not.toContain('<div class="pr-sub">Exact</div>');
+    // Collapsing multi-pool card reveals Bottleneck (Min 93%) on header
+    const agyToggle = dom.elements.get('quotaBreakdown')!.querySelectorAll('[data-pr-toggle="agy"]')[0];
+    agyToggle.dispatch('click');
+    expect(dom.elements.get('quotaBreakdown')!.innerHTML).toContain('Min 93%');
+    // Expand back
+    dom.elements.get('quotaBreakdown')!.querySelectorAll('[data-pr-toggle="agy"]')[0].dispatch('click');
     expect(dom.elements.get('quotaBreakdown')!.innerHTML).toContain('2026-12-01 23:48 +07');
     expect(dom.elements.get('quotaBreakdown')!.innerHTML).toContain('Claude Code');
     expect(dom.elements.get('quotaBreakdown')!.innerHTML).toContain('Coming soon');
@@ -650,16 +711,18 @@ describe('StatusBarController & DashboardPanel & extension.ts', () => {
       value: ['agy-gemini', 'claude', 'agy-claude'],
     });
 
-    // Clicking Claude Code provider tab filters to Claude Code only, then clicking All restores all
+    // Clicking Claude Code provider tab filters to Claude Code only (inline single-pool card), then clicking All restores all
     const claudeTab = dom.elements.get('providerFilterTabs')!.querySelectorAll('[data-provider="claude"]')[0];
     claudeTab.dispatch('click');
-    expect(dom.elements.get('quotaBreakdown')!.innerHTML).toContain('Claude (Pro)');
-    expect(dom.elements.get('quotaBreakdown')!.innerHTML).not.toContain('Codex (Free)');
+    expect(dom.elements.get('quotaBreakdown')!.innerHTML).toContain('provider-block single-pool');
+    expect(dom.elements.get('quotaBreakdown')!.innerHTML).toContain('Claude Code');
+    expect(dom.elements.get('quotaBreakdown')!.innerHTML).toContain('· Pro');
+    expect(dom.elements.get('quotaBreakdown')!.innerHTML).not.toContain('Codex');
 
     const allTab = dom.elements.get('providerFilterTabs')!.querySelectorAll('[data-provider="all"]')[0];
     allTab.dispatch('click');
     expect(dom.elements.get('quotaBreakdown')!.innerHTML).toContain('Gemini Models');
-    expect(dom.elements.get('quotaBreakdown')!.innerHTML).toContain('Codex (Free)');
+    expect(dom.elements.get('quotaBreakdown')!.innerHTML).toContain('Codex');
 
     // Balance-only provider & not_connected provider render cleanly with Connect / Status Bar balance
     dom.mockWindow.dispatchMessage({
@@ -905,17 +968,34 @@ describe('StatusBarController & DashboardPanel & extension.ts', () => {
     tempDirs.push(tmpStorage);
     const subscriptions: Array<{ dispose: () => void }> = [];
 
-    activate({
-      subscriptions,
-      globalStorageUri: { fsPath: tmpStorage, toString: () => tmpStorage },
-      extensionUri: { fsPath: tmpStorage, toString: () => tmpStorage },
-      secrets: {
-        get: async () => undefined,
-        store: async () => {},
-        delete: async () => {},
-        onDidChange: () => ({ dispose: () => {} }),
-      },
-    } as never);
+    activate(
+      {
+        subscriptions,
+        globalStorageUri: { fsPath: tmpStorage, toString: () => tmpStorage },
+        extensionUri: { fsPath: tmpStorage, toString: () => tmpStorage },
+        secrets: {
+          get: async () => undefined,
+          store: async () => {},
+          delete: async () => {},
+          onDidChange: () => ({ dispose: () => {} }),
+        },
+      } as never,
+      {
+        providers: [
+          {
+            id: 'mock-agent',
+            fetchSnapshot: async () => ({
+              id: 'mock-agent',
+              shortCode: 'MA',
+              name: 'Mock Agent',
+              status: 'live',
+              sourceKind: 'Exact',
+              pools: [{ id: 'mock-main', name: 'Mock Pool', remainingPct: 88, fiveHourPct: 88 }],
+            }),
+          },
+        ],
+      }
+    );
 
     expect(registeredCommands.has('quotadeck.openDashboard')).toBe(true);
     expect(registeredCommands.has('quotadeck.refresh')).toBe(true);
@@ -929,7 +1009,7 @@ describe('StatusBarController & DashboardPanel & extension.ts', () => {
     for (const sub of subscriptions) sub.dispose();
     deactivate();
     expect(lastCreatedPanel!.disposed).toBe(true);
-  }, 15000);
+  });
 
   it('formatQuotaSummary strips notes/secrets and isAllowedExternalUrl enforces host allowlist', () => {
     const summary = formatQuotaSummary(

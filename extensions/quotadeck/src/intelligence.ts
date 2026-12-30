@@ -179,7 +179,7 @@ export function rankBestAvailableAgents(
       detailParts.push(`Weekly ${fmtPct(bestPool.weeklyPct)}`);
     }
 
-    const resetStr = formatResetCountdown(bestPool.fiveHourReset ?? bestPool.weeklyReset);
+    const resetStr = formatResetCountdown(bestPool.fiveHourReset ?? bestPool.windowReset ?? bestPool.weeklyReset);
     if (resetStr && resetStr !== '--') {
       detailParts.push(`Resets ${resetStr}`);
     }

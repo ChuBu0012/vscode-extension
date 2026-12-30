@@ -1,6 +1,11 @@
 import * as vscode from 'vscode';
 import { getMDDeckConfig } from '../config';
+import { cleanupTempPrintFiles } from '../export/htmlExporter';
 import type { Logger } from '../logger';
+import {
+  MarkdownRenderCoordinator,
+  resolveRenderWorkerPath,
+} from '../markdown/renderCoordinator';
 import type { MDDeckStateStore } from '../storage/stateStore';
 import type { SerializedPreviewState } from '../types';
 import { MDDeckPreviewPanel } from './previewPanel';
@@ -9,12 +14,17 @@ export class MDDeckPreviewManager implements vscode.WebviewPanelSerializer, vsco
   private activePanel: MDDeckPreviewPanel | null = null;
   private readonly pinnedPanels = new Set<MDDeckPreviewPanel>();
   private readonly disposables: vscode.Disposable[] = [];
+  private readonly renderCoordinator: MarkdownRenderCoordinator;
 
   constructor(
     private readonly extensionUri: vscode.Uri,
     private readonly stateStore: MDDeckStateStore,
     private readonly logger: Logger
   ) {
+    this.renderCoordinator = new MarkdownRenderCoordinator(
+      resolveRenderWorkerPath(extensionUri.fsPath),
+      logger
+    );
     this.disposables.push(
       vscode.window.onDidChangeActiveTextEditor((editor) => this.handleActiveEditorChange(editor)),
       vscode.workspace.onDidChangeTextDocument((event) => this.handleDocumentChange(event)),
@@ -62,7 +72,8 @@ export class MDDeckPreviewManager implements vscode.WebviewPanelSerializer, vsco
         {
           existingPanel: webviewPanel,
           initialState: parsed,
-        }
+        },
+        this.renderCoordinator
       );
 
       if (restored.isPinned || this.activePanel !== null) {
@@ -117,7 +128,9 @@ export class MDDeckPreviewManager implements vscode.WebviewPanelSerializer, vsco
       {
         onDidDispose: (panel) => this.handlePanelDisposed(panel),
         onPinStateChanged: (panel, pinned) => this.handlePinChanged(panel, pinned),
-      }
+      },
+      undefined,
+      this.renderCoordinator
     );
     this.activePanel = created;
   }
@@ -151,6 +164,8 @@ export class MDDeckPreviewManager implements vscode.WebviewPanelSerializer, vsco
     while (this.disposables.length > 0) {
       this.disposables.pop()?.dispose();
     }
+    this.renderCoordinator.dispose();
+    void cleanupTempPrintFiles();
   }
 
   private parseSerializedState(state: unknown): Partial<SerializedPreviewState> | null {
@@ -230,7 +245,7 @@ export class MDDeckPreviewManager implements vscode.WebviewPanelSerializer, vsco
     const uriStr = event.document.uri.toString();
     for (const panel of this.getAllPanels()) {
       if (panel.documentUri.toString() === uriStr) {
-        panel.scheduleRender(150);
+        panel.scheduleRender();
       }
     }
   }

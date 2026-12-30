@@ -2,6 +2,16 @@
 
 Standalone, offline-first Markdown preview for Visual Studio Code built for technical specs, READMEs, and documentation workflows.
 
+## Screenshots
+
+| Dark Preview + TOC Drawer | Light Editorial (KaTeX Math & Code) |
+| --- | --- |
+| ![MDDeck Dark Preview](https://raw.githubusercontent.com/ChuBu0012/vscode-extension/main/docs/screenshots/mddeck/preview-dark.png) | ![MDDeck Light Editorial](https://raw.githubusercontent.com/ChuBu0012/vscode-extension/main/docs/screenshots/mddeck/preview-light-editorial.png) |
+
+| Mermaid Vector Lightbox (Zoom / Pan / PNG) | Global Reader Settings (`Aa` Popover) |
+| --- | --- |
+| ![MDDeck Mermaid Lightbox](https://raw.githubusercontent.com/ChuBu0012/vscode-extension/main/docs/screenshots/mddeck/mermaid-lightbox.png) | ![MDDeck Reader Popover](https://raw.githubusercontent.com/ChuBu0012/vscode-extension/main/docs/screenshots/mddeck/reader-popover.png) |
+
 ## Key Capabilities
 
 - **Full GFM & Extended Markdown**: Tables, Task Lists, Footnotes, Definition Lists, Abbreviations, Subscript/Superscript (`~sub~`, `^sup^`), Highlight (`==mark==`), Emoji shortcodes, GitHub Alerts (`> [!NOTE]` / `TIP` / `IMPORTANT` / `WARNING` / `CAUTION`), Admonitions (`:::info`, `:::details`), and YAML/TOML Frontmatter cards.

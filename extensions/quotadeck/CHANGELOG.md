@@ -1,5 +1,20 @@
 # Changelog
 
+## 0.8.0
+- **Security Hardening & Untrusted Workspace Safety**:
+  - Declared `capabilities.untrustedWorkspaces` and locked `quotadeck.customProviders`, `quotadeck.groqProbeModel`, and `quotadeck.groqAutoProbe` to `"scope": "application"` with strict `inspect().globalValue` resolution so untrusted workspace `.vscode/settings.json` files cannot run commands or alter probes.
+  - Restricted custom provider `secretKey` access strictly to the `quotadeck.secret.*` namespace (blocking access to built-in `quotadeck.key.*` credentials) and enforced `shell: false` with CLI command metacharacter validation.
+- **Reliability & Groq Window Accuracy**:
+  - Replaced `SnapshotCacheStore.tryAcquirePollLease` read-then-rename logic with atomic exclusive file locking (`fs.open(..., 'wx')`) and stale TTL recovery to eliminate cross-window polling races.
+  - Added generic rate-limit window modeling (`windowLabel`, `windowDurationMs`, `windowReset`) so Groq displays accurate `RPD` and `TPM` windows instead of `5h`.
+  - Changed `GroqProvider` to **Manual-First** (skipping background 1-token inference probes unless the user explicitly enables `quotadeck.groqAutoProbe`).
+- **UX Redesign & Modular Architecture**:
+  - Collapsed single-pool provider cards (`Claude Code · Max`, `Codex · Plus`, `GitHub Copilot · Premium`, `OpenRouter`) into compact inline rows without duplicated names or percentages.
+  - Updated multi-pool cards (`Antigravity`, `Groq`) to hide aggregate percentages when expanded and display the tightest bottleneck (`Min %`) when collapsed; suppressed zero-entropy `Exact` labels (pills now appear only for `Cached` / `Manual` / `Est.`).
+  - Upgraded Status Bar to **Tiered Calm Signaling** (subtle inline `!` when healthy fallback providers remain; `warningBackground` reserved for `0%` Depleted or all displayed providers low) with an aligned Markdown table tooltip covering all live pools.
+  - Fixed header truncation (`13:45 · Active 1m (fast) · Next 53s` / compact Sidebar `13:45 · 1m · 52s`) and kept `Resets` visible in Clean View.
+  - Extracted `QuotaMonitorService`, unified `webviewMessageRouter.ts` across Dashboard and Sidebar, modularized the Vanilla TS Webview with root event delegation, and refreshed Store Screenshots.
+
 ## 0.7.0
 - **Multi-Window Shared Cache & Instant Startup**:
   - Added `SnapshotCacheStore` (`globalStorageUri/snapshot-cache.json` + cross-window poll lease) so Status Bar, Sidebar, and Dashboard hydrate immediately on startup (`< 50ms`, no more `AI: --` wait) and multiple open VS Code / Antigravity windows share fresh snapshots instead of multiplying Claude/Codex/Groq API calls.

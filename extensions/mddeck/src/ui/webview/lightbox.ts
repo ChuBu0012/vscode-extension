@@ -28,6 +28,7 @@ export class UnifiedLightbox {
   private dragStartY = 0;
   private activeSvg = '';
   private showingSource = false;
+  private previouslyFocusedEl: HTMLElement | null = null;
 
   private readonly root: HTMLDivElement;
   private readonly titleEl: HTMLSpanElement;
@@ -142,11 +143,34 @@ export class UnifiedLightbox {
   public close(): void {
     this.root.hidden = true;
     document.body.classList.remove('lightbox-open');
+    const restoreTarget = this.previouslyFocusedEl;
+    this.previouslyFocusedEl = null;
+    if (restoreTarget && typeof restoreTarget.focus === 'function') {
+      restoreTarget.focus();
+    }
   }
 
   public handleKeydown(event: KeyboardEvent): boolean {
     if (!this.isOpen) {
       return false;
+    }
+    if (event.key === 'Tab') {
+      const focusable = this.getFocusableControls();
+      if (focusable.length > 0) {
+        const first = focusable[0];
+        const last = focusable[focusable.length - 1];
+        const active = document.activeElement as HTMLElement | null;
+        if (event.shiftKey && (active === first || !this.root.contains(active))) {
+          event.preventDefault();
+          last.focus();
+        } else if (!event.shiftKey && (active === last || !this.root.contains(active))) {
+          event.preventDefault();
+          first.focus();
+        }
+      } else {
+        event.preventDefault();
+      }
+      return true;
     }
     if (event.key === 'Escape') {
       event.preventDefault();
@@ -176,7 +200,16 @@ export class UnifiedLightbox {
     return false;
   }
 
+  private getFocusableControls(): HTMLElement[] {
+    return Array.from(
+      this.root.querySelectorAll<HTMLElement>(
+        'button:not([disabled]):not([hidden]), [href], [tabindex]:not([tabindex="-1"])'
+      )
+    ).filter((el) => !el.hidden && el.offsetParent !== null);
+  }
+
   private showAndFit(): void {
+    this.previouslyFocusedEl = document.activeElement as HTMLElement | null;
     this.root.hidden = false;
     document.body.classList.add('lightbox-open');
 
@@ -189,6 +222,10 @@ export class UnifiedLightbox {
         : Math.min(1.25, Math.max(0.25, fitRatio));
 
     this.resetView();
+    const closeBtn = document.getElementById('lightboxCloseBtn');
+    if (closeBtn && typeof closeBtn.focus === 'function') {
+      closeBtn.focus();
+    }
   }
 
   private applyTransform(): void {

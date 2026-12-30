@@ -2,7 +2,7 @@
   "name": "mddeck",
   "displayName": "MDDeck — Rich Docs, Math & Mermaid Studio",
   "description": "High-craft Markdown preview for VS Code with offline Mermaid diagrams (Lightbox Zoom/Pan + SVG/PNG export), KaTeX math, GFM Alerts, Frontmatter cards, Highlight.js code blocks, Collapsible TOC, Bidirectional Scroll Sync, and Self-Contained HTML export.",
-  "version": "0.3.1",
+  "version": "0.4.0",
   "publisher": "pornput-s",
   "author": {
     "name": "pornput.s"
@@ -41,6 +41,12 @@
   ],
   "engines": {
     "vscode": "^1.90.0"
+  },
+  "capabilities": {
+    "untrustedWorkspaces": {
+      "supported": true,
+      "description": "In untrusted workspaces, MDDeck blocks iframe embeds, ignores workspace custom CSS settings, and restricts link navigation."
+    }
   },
   "categories": [
     "Visualization",
@@ -241,6 +247,7 @@
         },
         "mddeck.trustedIframeHosts": {
           "type": "array",
+          "scope": "application",
           "items": {
             "type": "string"
           },
@@ -259,13 +266,15 @@
         },
         "mddeck.customCss": {
           "type": "string",
+          "restricted": true,
           "default": "",
           "description": "Optional inline custom CSS rules injected into the MDDeck preview and exported HTML."
         },
         "mddeck.customCssPath": {
           "type": "string",
+          "restricted": true,
           "default": "",
-          "description": "Optional path (relative to workspace or absolute) to a custom CSS stylesheet."
+          "description": "Optional path (relative to workspace or absolute) to a custom CSS stylesheet. Workspace-defined paths are restricted to files inside the trusted workspace."
         }
       }
     }
@@ -275,7 +284,7 @@
     "compile": "bun esbuild.js",
     "compile:prod": "bun esbuild.js --production",
     "watch": "bun esbuild.js --watch",
-    "typecheck": "bunx tsc --noEmit",
+    "typecheck": "bunx tsc --noEmit && bunx tsc -p src/ui/webview/tsconfig.json --noEmit",
     "test": "bun test",
     "package": "bun run compile:prod && bunx @vscode/vsce package --no-dependencies"
   },

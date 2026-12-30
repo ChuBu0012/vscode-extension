@@ -8,7 +8,7 @@ import markdownItFootnote from 'markdown-it-footnote';
 import markdownItMark from 'markdown-it-mark';
 import markdownItSub from 'markdown-it-sub';
 import markdownItSup from 'markdown-it-sup';
-import hljs from 'highlight.js';
+import { hljs } from './highlighter';
 
 import type { RenderOptions, RenderResult, TocItem } from '../types';
 import { extractFrontmatter } from './frontmatter';
@@ -99,8 +99,7 @@ function wrapHighlightedLines(highlightedHtml: string, highlightedLines: Set<num
 
       // Track open/close <span> tags within this line so next line inherits active spans
       const tagRe = /<\/?span\b[^>]*>/gi;
-      let tagMatch: RegExpExecArray | null;
-      while ((tagMatch = tagRe.exec(line)) !== null) {
+      for (const tagMatch of line.matchAll(tagRe)) {
         const tag = tagMatch[0];
         if (tag.startsWith('</')) {
           openSpanStack.pop();

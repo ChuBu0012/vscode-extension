@@ -1,14 +1,24 @@
 # vscode-extension
 
-A Visual Studio Code and Open VSX extensions monorepo powered by Bun, TypeScript, and esbuild.
+A Visual Studio Code and Open VSX extensions monorepo powered by Bun, TypeScript, esbuild, and Biome.
 
-## Flagship Extension: QuotaDeck
+## Extensions
 
-**[QuotaDeck — AI Usage & Limits](extensions/quotadeck/README.md)** (`pornput-s.quotadeck`) monitors exact 5-hour/weekly AI coding rate limits and credit balances across **Antigravity**, **Claude Code**, **Codex**, **OpenRouter**, **DeepSeek**, **Cline / ClinePass**, and user-defined HTTP/CLI endpoints directly inside the editor Status Bar and Dashboard Webview.
+### 1. [QuotaDeck — AI Usage & Limit Monitor](extensions/quotadeck/README.md) (`pornput-s.quotadeck`)
+Tracks real-time 5-hour/weekly AI coding rate limits, RPD/TPM windows, and API credit balances across **Antigravity**, **Claude Code**, **Codex**, **GitHub Copilot**, **Gemini CLI**, **OpenRouter**, **DeepSeek**, **Cline / ClinePass**, **Moonshot / Kimi**, **SiliconFlow**, **Groq**, and custom HTTP/CLI endpoints + 1-Click presets in the VS Code Status Bar, Activity Bar Sidebar, and Dashboard Webview.
 
-- Registry: [Open VSX (`pornput-s/quotadeck`)](https://open-vsx.org/extension/pornput-s/quotadeck)
-- Extension Docs: [extensions/quotadeck/README.md](extensions/quotadeck/README.md)
-- Changelog: [extensions/quotadeck/CHANGELOG.md](extensions/quotadeck/CHANGELOG.md)
+- Registries: [Visual Studio Marketplace](https://marketplace.visualstudio.com/items?itemName=pornput-s.quotadeck) | [Open VSX](https://open-vsx.org/extension/pornput-s/quotadeck)
+- Docs: [extensions/quotadeck/README.md](extensions/quotadeck/README.md) | [CHANGELOG.md](extensions/quotadeck/CHANGELOG.md)
+
+### 2. [MDDeck — Rich Docs, Math & Mermaid Studio](extensions/mddeck/README.md) (`pornput-s.mddeck`)
+Standalone, offline-first Markdown preview for technical specs and READMEs with bundled **Mermaid v11** (content-hash SVG cache + Zoom/Pan Vector Lightbox), offline **KaTeX** math, **Highlight.js** code blocks (`{1,3-5}` line highlight, Wrap, Copy), GFM Alerts, Frontmatter cards, Collapsible TOC with Thai+English stats, Bidirectional Scroll Sync, worker-thread rendering for large documents, and Self-Contained HTML export.
+
+- Registries: [Visual Studio Marketplace](https://marketplace.visualstudio.com/items?itemName=pornput-s.mddeck) | [Open VSX](https://open-vsx.org/extension/pornput-s/mddeck)
+- Docs: [extensions/mddeck/README.md](extensions/mddeck/README.md) | [CHANGELOG.md](extensions/mddeck/CHANGELOG.md)
+
+### 3. [Starter Extension](extensions/starter-extension/README.md)
+Minimal TypeScript + esbuild extension boilerplate for scaffolding new extensions.
+
 - AI / Answer Engine Index: [llms.txt](llms.txt) | [llms-full.txt](llms-full.txt)
 
 ## Repository Structure
@@ -16,19 +26,23 @@ A Visual Studio Code and Open VSX extensions monorepo powered by Bun, TypeScript
 ```text
 .
 ├── AGENTS.md                        # Monorepo invariants & extension engineering rules
-├── Design.md                        # Swiss-grid UI/UX design tokens (Light/Dark VS Code themes)
-├── llms.txt                         # Answer Engine Optimization (llms.txt index)
+├── Design.md                        # Minimalist Structural Grid UI/UX design system
+├── biome.json                       # Shared Biome linter & formatter config
+├── llms.txt                         # Answer Engine Optimization index
 ├── llms-full.txt                    # Full machine-readable reference for LLMs & agents
-├── docs/                            # Reference guides & UI mockups
-│   ├── ai-usage-monitor-mockup.html
-│   ├── quick-guide.html
-│   └── vscode-extension-fundamentals.html
+├── .github/workflows/               # CI (lint/typecheck/test/vsix) & unified OIDC release
+├── docs/
+│   └── screenshots/
+│       ├── quotadeck/               # Store screenshots for QuotaDeck
+│       └── mddeck/                  # Store screenshots for MDDeck
 ├── extensions/
-│   ├── quotadeck/                   # QuotaDeck — AI Usage & Limits
+│   ├── quotadeck/                   # QuotaDeck — AI Usage & Limit Monitor
+│   ├── mddeck/                      # MDDeck — Rich Docs, Math & Mermaid Studio
 │   └── starter-extension/           # Minimal baseline extension template
-├── .agents/
-│   ├── memory/                      # Project memory & confirmed constraints
-│   └── skills/                      # Extension development skills
+├── scripts/
+│   ├── capture-quotadeck-screenshots.mjs
+│   ├── capture-mddeck-screenshots.mjs
+│   └── reinstall-extensions.sh
 ├── package.json                     # Bun monorepo workspace scripts
 └── tsconfig.base.json               # Shared strict TypeScript configuration
 ```
@@ -39,25 +53,28 @@ A Visual Studio Code and Open VSX extensions monorepo powered by Bun, TypeScript
 - [Bun](https://bun.sh/) (`>= 1.0`)
 - Visual Studio Code `^1.90.0` (or Cursor / Windsurf / Antigravity)
 
-### Install, Typecheck, Test, Build & Package
+### Common Commands
 
 ```bash
 # Install workspace dependencies
 bun install
 
-# Typecheck & run unit tests for QuotaDeck
-cd extensions/quotadeck
-bunx tsc --noEmit
-bun test
+# Lint, typecheck, and run all tests across the monorepo
+bun run lint
+bun run typecheck
+bun run test
 
 # Bundle all extensions with esbuild
 bun run compile
 
-# Package QuotaDeck into a .vsix archive
+# Package a single extension into a .vsix archive
 bun run --cwd extensions/quotadeck package
+bun run --cwd extensions/mddeck package
 
-# Install locally into VS Code
-code --install-extension extensions/quotadeck/quotadeck-0.2.0.vsix --force
+# Regenerate store screenshots (requires local Google Chrome)
+bun run screenshots:quotadeck
+bun run screenshots:mddeck
+
+# Rebuild and reinstall all extensions locally into VS Code / Antigravity
+bun run reinstall
 ```
-
-To install via the VS Code UI, open Extensions (`Cmd+Shift+X` / `Ctrl+Shift+X`), open the `...` menu, and select **Install from VSIX...**.

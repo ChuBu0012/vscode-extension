@@ -10,8 +10,18 @@ import {
 } from '../config';
 import { buildSelfContainedHtml, writeTempPrintHtml } from '../export/htmlExporter';
 import type { Logger } from '../logger';
-import { renderMarkdown } from '../markdown/renderer';
-import { buildWebviewCsp, createNonce } from '../markdown/security';
+import {
+  MarkdownRenderCoordinator,
+  computeAdaptiveDebounceMs,
+  resolveRenderWorkerPath,
+} from '../markdown/renderCoordinator';
+import {
+  buildWebviewCsp,
+  createNonce,
+  isPathInsideRoot,
+  isRealPathInsideAnyRoot,
+  sanitizeHostHtml,
+} from '../markdown/security';
 import { toggleTaskLine } from '../markdown/taskListPlugin';
 import type { MDDeckStateStore } from '../storage/stateStore';
 import type {
@@ -50,7 +60,10 @@ export class MDDeckPreviewPanel implements vscode.Disposable {
   private pinned: boolean;
   private scrollSync: boolean;
   private renderVersion = 0;
+  private renderRequestSeq = 0;
   private webviewReady = false;
+  private readonly renderCoordinator: MarkdownRenderCoordinator;
+  private readonly ownsRenderCoordinator: boolean;
   private pendingAnchor: string | null = null;
   private debounceTimer: ReturnType<typeof setTimeout> | null = null;
   private suppressEditorSyncUntil = 0;
@@ -70,9 +83,20 @@ export class MDDeckPreviewPanel implements vscode.Disposable {
     private readonly stateStore: MDDeckStateStore,
     private readonly logger: Logger,
     private readonly callbacks: PreviewPanelCallbacks,
-    init?: PreviewPanelInitOptions
+    init?: PreviewPanelInitOptions,
+    sharedRenderCoordinator?: MarkdownRenderCoordinator
   ) {
     this.document = document;
+    if (sharedRenderCoordinator) {
+      this.renderCoordinator = sharedRenderCoordinator;
+      this.ownsRenderCoordinator = false;
+    } else {
+      this.renderCoordinator = new MarkdownRenderCoordinator(
+        resolveRenderWorkerPath(extensionUri.fsPath),
+        logger
+      );
+      this.ownsRenderCoordinator = true;
+    }
     const cfg = getMDDeckConfig();
     this.pinned = Boolean(init?.initialState?.pinned);
     this.scrollSync = init?.initialState?.scrollSync ?? cfg.scrollSync;
@@ -143,14 +167,16 @@ export class MDDeckPreviewPanel implements vscode.Disposable {
     void this.renderNow();
   }
 
-  public scheduleRender(delayMs = 150): void {
+  public scheduleRender(delayMs?: number): void {
+    const effectiveDelay =
+      typeof delayMs === 'number' ? delayMs : computeAdaptiveDebounceMs(this.document.getText().length);
     if (this.debounceTimer) {
       clearTimeout(this.debounceTimer);
     }
     this.debounceTimer = setTimeout(() => {
       this.debounceTimer = null;
       void this.renderNow();
-    }, delayMs);
+    }, effectiveDelay);
   }
 
   public async renderNow(): Promise<void> {
@@ -158,22 +184,38 @@ export class MDDeckPreviewPanel implements vscode.Disposable {
       return;
     }
 
+    const requestSeq = ++this.renderRequestSeq;
     const cfg = getMDDeckConfig();
     const isFileScheme = this.document.uri.scheme === 'file';
     const docDir = isFileScheme ? path.dirname(this.document.uri.fsPath) : null;
     const isReadOnly = isDocumentReadOnly(this.document);
-    this.localImageMap.clear();
+    const targetDocUri = this.document.uri.toString();
+    const sourceText = this.document.getText();
+    const nextLocalImageMap = new Map<string, string>();
 
-    const result = renderMarkdown(this.document.getText(), {
+    const result = await this.renderCoordinator.render(sourceText, {
       isWorkspaceTrusted: vscode.workspace.isTrusted,
       trustedIframeHosts: cfg.trustedIframeHosts,
       allowRemoteImages: cfg.allowRemoteImages,
       isReadOnly,
       codeWordWrap: cfg.codeWordWrap,
-      resolveImageUri: (rawSrc) => this.resolveLocalUri(rawSrc, docDir),
+      resolveImageUri: (rawSrc) => this.resolveLocalUri(rawSrc, docDir, nextLocalImageMap),
     });
 
+    // Discard stale async render if newer edits or document switch happened while worker ran
+    if (requestSeq !== this.renderRequestSeq || this.document.uri.toString() !== targetDocUri) {
+      return;
+    }
+
+    this.localImageMap.clear();
+    for (const [k, v] of nextLocalImageMap) {
+      this.localImageMap.set(k, v);
+    }
+
     const customCss = await this.loadCustomCss(cfg);
+    if (requestSeq !== this.renderRequestSeq) {
+      return;
+    }
     this.renderVersion += 1;
     const docUriStr = this.document.uri.toString();
     const fileState = this.stateStore.getFileState(docUriStr);
@@ -280,6 +322,9 @@ export class MDDeckPreviewPanel implements vscode.Disposable {
       this.debounceTimer = null;
     }
     this.disposeCssWatcher();
+    if (this.ownsRenderCoordinator) {
+      this.renderCoordinator.dispose();
+    }
     while (this.disposables.length > 0) {
       this.disposables.pop()?.dispose();
     }
@@ -317,22 +362,45 @@ export class MDDeckPreviewPanel implements vscode.Disposable {
     return firstWorkspace ?? os.homedir();
   }
 
+  private getWorkspaceRootPaths(): string[] {
+    return (vscode.workspace.workspaceFolders ?? []).map((f) => f.uri.fsPath);
+  }
+
   private resolveCustomCssPath(cfg: MarkDeckConfig): string | null {
     if (!cfg.customCssPath) {
       return null;
     }
+
+    let resolved: string | null = null;
     if (path.isAbsolute(cfg.customCssPath)) {
-      return cfg.customCssPath;
+      resolved = cfg.customCssPath;
+    } else {
+      const wsFolder = vscode.workspace.getWorkspaceFolder(this.document.uri);
+      if (wsFolder) {
+        resolved = path.resolve(wsFolder.uri.fsPath, cfg.customCssPath);
+      } else if (this.document.uri.scheme === 'file') {
+        resolved = path.resolve(path.dirname(this.document.uri.fsPath), cfg.customCssPath);
+      } else {
+        const fallbackWs = vscode.workspace.workspaceFolders?.[0]?.uri.fsPath;
+        resolved = fallbackWs ? path.resolve(fallbackWs, cfg.customCssPath) : null;
+      }
     }
-    const wsFolder = vscode.workspace.getWorkspaceFolder(this.document.uri);
-    if (wsFolder) {
-      return path.resolve(wsFolder.uri.fsPath, cfg.customCssPath);
+
+    if (!resolved) {
+      return null;
     }
-    if (this.document.uri.scheme === 'file') {
-      return path.resolve(path.dirname(this.document.uri.fsPath), cfg.customCssPath);
+
+    if (cfg.customCssPathFromWorkspace) {
+      const wsRoots = this.getWorkspaceRootPaths();
+      if (!wsRoots.some((root) => isPathInsideRoot(resolved!, root))) {
+        this.logger.warn(
+          `Blocked workspace customCssPath outside workspace boundary: "${cfg.customCssPath}"`
+        );
+        return null;
+      }
     }
-    const fallbackWs = vscode.workspace.workspaceFolders?.[0]?.uri.fsPath;
-    return fallbackWs ? path.resolve(fallbackWs, cfg.customCssPath) : null;
+
+    return resolved;
   }
 
   private disposeCssWatcher(): void {
@@ -368,7 +436,11 @@ export class MDDeckPreviewPanel implements vscode.Disposable {
     }
   }
 
-  private resolveLocalUri(rawSrc: string, docDir: string | null): string {
+  private resolveLocalUri(
+    rawSrc: string,
+    docDir: string | null,
+    targetImageMap: Map<string, string> = this.localImageMap
+  ): string {
     try {
       const cleaned = decodeURIComponent(rawSrc.split('#')[0].split('?')[0]);
       let absPath: string | null = null;
@@ -389,7 +461,7 @@ export class MDDeckPreviewPanel implements vscode.Disposable {
       }
 
       const webviewUri = this.panel.webview.asWebviewUri(vscode.Uri.file(absPath)).toString();
-      this.localImageMap.set(webviewUri, absPath);
+      targetImageMap.set(webviewUri, absPath);
       return webviewUri;
     } catch (err) {
       this.logger.warn(`Failed to resolve local image "${rawSrc}": ${String(err)}`);
@@ -402,6 +474,15 @@ export class MDDeckPreviewPanel implements vscode.Disposable {
     const resolved = this.resolveCustomCssPath(cfg);
     if (resolved) {
       try {
+        if (cfg.customCssPathFromWorkspace) {
+          const allowed = await isRealPathInsideAnyRoot(resolved, this.getWorkspaceRootPaths());
+          if (!allowed) {
+            this.logger.warn(
+              `Blocked workspace customCssPath symlink escape outside workspace: "${resolved}"`
+            );
+            return cfg.customCss || '';
+          }
+        }
         const stat = await fs.stat(resolved);
         if (stat.isFile()) {
           chunks.push(await fs.readFile(resolved, 'utf8'));
@@ -574,6 +655,13 @@ export class MDDeckPreviewPanel implements vscode.Disposable {
       return;
     }
 
+    // Reject explicit non-HTTP URI schemes (e.g. file:, command:, vscode:, javascript:)
+    if (/^[a-z][a-z0-9+.-]*:/i.test(trimmed)) {
+      this.logger.warn(`Blocked link with disallowed URI scheme: "${trimmed}"`);
+      vscode.window.setStatusBarMessage('MDDeck: Blocked disallowed link scheme', 3000);
+      return;
+    }
+
     const hashIdx = trimmed.indexOf('#');
     const rawPath = hashIdx >= 0 ? trimmed.slice(0, hashIdx) : trimmed;
     const rawAnchor = hashIdx >= 0 ? trimmed.slice(hashIdx + 1) : '';
@@ -586,9 +674,26 @@ export class MDDeckPreviewPanel implements vscode.Disposable {
     }
 
     const baseDir = this.resolveDefaultExportDir();
-    const targetPath = path.isAbsolute(rawPath)
-      ? rawPath
-      : path.resolve(baseDir, decodeURIComponent(rawPath));
+    let decodedPath: string;
+    try {
+      decodedPath = decodeURIComponent(rawPath);
+    } catch {
+      decodedPath = rawPath;
+    }
+
+    const wsRoots = this.getWorkspaceRootPaths();
+    const allowedRoots = wsRoots.length > 0 ? wsRoots : [baseDir];
+    const targetPath = path.isAbsolute(decodedPath)
+      ? wsRoots.length > 0
+        ? path.resolve(wsRoots[0], decodedPath.replace(/^\/+/, ''))
+        : path.resolve(decodedPath)
+      : path.resolve(baseDir, decodedPath);
+
+    if (!(await isRealPathInsideAnyRoot(targetPath, allowedRoots))) {
+      this.logger.warn(`Blocked relative link outside workspace boundary: "${rawPath}" -> "${targetPath}"`);
+      vscode.window.setStatusBarMessage('MDDeck: Blocked link outside workspace', 3000);
+      return;
+    }
 
     if (!(await fileExists(targetPath))) {
       this.logger.warn(`Relative link target not found: ${targetPath}`);
@@ -614,15 +719,21 @@ export class MDDeckPreviewPanel implements vscode.Disposable {
     const fileName = this.formatFileName(this.document);
     const distDir = path.join(this.extensionUri.fsPath, 'dist');
 
+    // Host-side defense-in-depth sanitization of Webview IPC payload before writing or copying
+    const safeArticleHtml = sanitizeHostHtml(articleHtml, {
+      isWorkspaceTrusted: vscode.workspace.isTrusted,
+      trustedIframeHosts: cfg.trustedIframeHosts,
+    });
+
     if (mode === 'copyHtml') {
-      await vscode.env.clipboard.writeText(articleHtml);
+      await vscode.env.clipboard.writeText(safeArticleHtml);
       vscode.window.setStatusBarMessage('MDDeck: Rendered HTML copied to clipboard', 2500);
       return;
     }
 
     const fullHtml = await buildSelfContainedHtml({
       title: fileName.replace(/\.[^.]+$/, ''),
-      articleHtml,
+      articleHtml: safeArticleHtml,
       theme: cfg.theme,
       readingWidth: cfg.readingWidth,
       fontSize: cfg.fontSize,
@@ -714,19 +825,30 @@ export class MDDeckPreviewPanel implements vscode.Disposable {
   <div id="app" class="md-app">
     <header id="topbar" class="md-topbar">
       <div class="md-topbar-left">
-        <button id="tocToggleBtn" type="button" class="md-btn" title="Toggle Table of Contents" aria-expanded="false">
+        <button id="tocToggleBtn" type="button" class="md-btn" title="Toggle Table of Contents (per file)" aria-expanded="false">
+          <svg class="md-ui-icon" viewBox="0 0 16 16" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round" aria-hidden="true"><line x1="2.5" y1="4" x2="13.5" y2="4"/><line x1="2.5" y1="8" x2="10.5" y2="8"/><line x1="2.5" y1="12" x2="12" y2="12"/></svg>
           <span>TOC</span>
           <span id="tocCount" class="md-badge-count" hidden>0</span>
         </button>
         <span id="fileName" class="md-filename">Markdown</span>
-        <button id="sourceBtn" type="button" class="md-btn md-btn-source" title="Open source Markdown file">Source</button>
+        <button id="sourceBtn" type="button" class="md-btn md-btn-source" title="Open source Markdown file">
+          <svg class="md-ui-icon" viewBox="0 0 16 16" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><polyline points="5.5 4.5 2 8 5.5 11.5"/><polyline points="10.5 4.5 14 8 10.5 11.5"/></svg>
+          <span>Source</span>
+        </button>
       </div>
       <div class="md-topbar-right">
-        <button id="pinBtn" type="button" class="md-btn" title="Pin preview to this file" aria-pressed="false">Pin</button>
-        <button id="syncBtn" type="button" class="md-btn active" title="Toggle bidirectional scroll sync" aria-pressed="true">Sync</button>
+        <button id="pinBtn" type="button" class="md-btn" title="Pin preview to this file (per tab)" aria-pressed="false">
+          <svg class="md-ui-icon" viewBox="0 0 16 16" fill="none" stroke="currentColor" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M5.5 2.5h5l-.6 4 1.9 1.9v.9H8.7v4.2L8 14.2l-.7-.7V9.3H4.2v-.9l1.9-1.9z"/></svg>
+          <span id="pinBtnLabel">Pin</span>
+        </button>
+        <button id="syncBtn" type="button" class="md-btn active" title="Toggle bidirectional scroll sync (per tab)" aria-pressed="true">
+          <svg class="md-ui-icon" viewBox="0 0 16 16" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><polyline points="5 4 8 1.5 11 4"/><line x1="8" y1="2" x2="8" y2="14"/><polyline points="5 12 8 14.5 11 12"/></svg>
+          <span>Sync</span>
+        </button>
         <div class="md-dropdown">
-          <button id="readerBtn" type="button" class="md-btn md-btn-aa" title="Reading settings (Font size, Theme, Width)" aria-haspopup="true" aria-expanded="false">Aa</button>
+          <button id="readerBtn" type="button" class="md-btn md-btn-aa" title="Reading settings (Global User Settings)" aria-haspopup="true" aria-expanded="false">Aa</button>
           <div id="readerPopover" class="md-dropdown-menu md-reader-popover" hidden>
+            <div class="md-popover-scope-note">Applies globally via VS Code User Settings</div>
             <div class="md-popover-section">
               <div class="md-popover-label">Font Size</div>
               <div class="md-fontsize-controls">
@@ -754,7 +876,10 @@ export class MDDeckPreviewPanel implements vscode.Disposable {
           </div>
         </div>
         <div class="md-dropdown">
-          <button id="exportBtn" type="button" class="md-btn" title="Export options" aria-haspopup="true" aria-expanded="false">Export</button>
+          <button id="exportBtn" type="button" class="md-btn" title="Export options" aria-haspopup="true" aria-expanded="false">
+            <svg class="md-ui-icon" viewBox="0 0 16 16" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M8 2.5V10"/><polyline points="5 5.5 8 2.5 11 5.5"/><path d="M3 10.5V13a.5.5 0 0 0 .5.5h9a.5.5 0 0 0 .5-.5v-2.5"/></svg>
+            <span>Export</span>
+          </button>
           <div id="exportMenu" class="md-dropdown-menu" hidden>
             <button type="button" class="md-dropdown-item" data-export-mode="saveHtml">Export Self-Contained HTML</button>
             <button type="button" class="md-dropdown-item" data-export-mode="openBrowser">Open in Browser (Print / PDF)</button>
@@ -781,19 +906,37 @@ export class MDDeckPreviewPanel implements vscode.Disposable {
   </div>
 
   <!-- Unified Lightbox (Mermaid SVG + Markdown Images) -->
-  <div id="mermaidLightbox" class="md-lightbox" hidden role="dialog" aria-modal="true" aria-label="Media Viewer">
+  <div id="mermaidLightbox" class="md-lightbox" hidden role="dialog" aria-modal="true" aria-labelledby="lightboxTitle">
     <div class="md-lightbox-dialog">
       <div class="md-lightbox-bar">
         <span id="lightboxTitle" class="md-mermaid-label">Mermaid Diagram</span>
         <div class="md-lightbox-controls">
-          <button id="lightboxZoomOutBtn" type="button" class="md-icon-btn" title="Zoom out (-)">-</button>
+          <button id="lightboxZoomOutBtn" type="button" class="md-icon-btn" title="Zoom out (-)" aria-label="Zoom out">
+            <svg class="md-ui-icon" viewBox="0 0 16 16" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round" aria-hidden="true"><line x1="3.5" y1="8" x2="12.5" y2="8"/></svg>
+          </button>
           <span id="lightboxZoomLabel" class="md-zoom-label">100%</span>
-          <button id="lightboxZoomInBtn" type="button" class="md-icon-btn" title="Zoom in (+)">+</button>
-          <button id="lightboxResetBtn" type="button" class="md-icon-btn" title="Reset zoom and pan (0)">Reset</button>
-          <button id="lightboxSourceBtn" type="button" class="md-icon-btn" title="Toggle Mermaid source (S)">Source</button>
-          <button id="lightboxCopySvgBtn" type="button" class="md-icon-btn" title="Copy SVG">Copy SVG</button>
-          <button id="lightboxSavePngBtn" type="button" class="md-icon-btn" title="Save as PNG">Save PNG</button>
-          <button id="lightboxCloseBtn" type="button" class="md-icon-btn" title="Close (Esc)">Close</button>
+          <button id="lightboxZoomInBtn" type="button" class="md-icon-btn" title="Zoom in (+)" aria-label="Zoom in">
+            <svg class="md-ui-icon" viewBox="0 0 16 16" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round" aria-hidden="true"><line x1="8" y1="3.5" x2="8" y2="12.5"/><line x1="3.5" y1="8" x2="12.5" y2="8"/></svg>
+          </button>
+          <button id="lightboxResetBtn" type="button" class="md-icon-btn" title="Reset zoom and pan (0)">
+            <svg class="md-ui-icon" viewBox="0 0 16 16" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M13 8a5 5 0 1 1-1.3-3.4"/><polyline points="13 2.8 13 5.5 10.3 5.5"/></svg>
+            <span>Reset</span>
+          </button>
+          <button id="lightboxSourceBtn" type="button" class="md-icon-btn" title="Toggle Mermaid source (S)">
+            <svg class="md-ui-icon" viewBox="0 0 16 16" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><polyline points="5.5 4.5 2 8 5.5 11.5"/><polyline points="10.5 4.5 14 8 10.5 11.5"/></svg>
+            <span>Source</span>
+          </button>
+          <button id="lightboxCopySvgBtn" type="button" class="md-icon-btn" title="Copy SVG">
+            <svg class="md-ui-icon" viewBox="0 0 16 16" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><rect x="5.5" y="5.5" width="8" height="8" rx="1.2"/><path d="M10.5 5.5V3.7a1.2 1.2 0 0 0-1.2-1.2H3.7a1.2 1.2 0 0 0-1.2 1.2v5.6a1.2 1.2 0 0 0 1.2 1.2h1.8"/></svg>
+            <span>Copy SVG</span>
+          </button>
+          <button id="lightboxSavePngBtn" type="button" class="md-icon-btn" title="Save as PNG">
+            <svg class="md-ui-icon" viewBox="0 0 16 16" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M8 2.5V10"/><polyline points="5 7.5 8 10.5 11 7.5"/><path d="M3 12.5h10"/></svg>
+            <span>Save PNG</span>
+          </button>
+          <button id="lightboxCloseBtn" type="button" class="md-icon-btn" title="Close (Esc)" aria-label="Close">
+            <svg class="md-ui-icon" viewBox="0 0 16 16" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round" aria-hidden="true"><line x1="4" y1="4" x2="12" y2="12"/><line x1="12" y1="4" x2="4" y2="12"/></svg>
+          </button>
         </div>
       </div>
       <div id="lightboxViewport" class="md-lightbox-viewport">

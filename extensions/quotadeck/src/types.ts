@@ -9,6 +9,12 @@ export interface ModelPoolSnapshot {
   weeklyReset?: string;
   fiveHourPct?: number;
   fiveHourReset?: string;
+  /** Optional generic rate-limit window label (e.g. 'RPD', 'TPM', '24h', '1m') when not a 5h/weekly window. */
+  windowLabel?: string;
+  /** Optional generic rate-limit window duration in ms (used for reset scheduling & pacing). */
+  windowDurationMs?: number;
+  /** Optional ISO reset timestamp for generic rate-limit windows. */
+  windowReset?: string;
   balanceAmount?: number;
   balanceCurrency?: string;
   budgetCapAmount?: number;
@@ -93,15 +99,21 @@ export interface MonitorConfig {
   statusBarClickAction?: StatusBarClickAction;
   notifyOnReset?: boolean;
   groqProbeModel?: string;
+  groqAutoProbe?: boolean;
   lowThresholdPct?: number;
   lowBalanceUsd?: number;
   budgets?: BudgetConfig;
   customProviders?: CustomProviderConfig[];
 }
 
+export interface FetchSnapshotOptions {
+  /** True when triggered explicitly by user action (Refresh, Connect, Quick Pick); false on background auto-polls. */
+  isManual?: boolean;
+}
+
 export interface QuotaProvider {
   readonly id: string;
-  fetchSnapshot(config: MonitorConfig): Promise<ProviderSnapshot>;
+  fetchSnapshot(config: MonitorConfig, options?: FetchSnapshotOptions): Promise<ProviderSnapshot>;
 }
 
 export function effectiveRemainingPct(
@@ -127,6 +139,14 @@ export function averageRemainingPct(pools: ModelPoolSnapshot[]): number {
   }
   const sum = numericPools.reduce((acc, p) => acc + (p.remainingPct ?? 0), 0);
   return Math.round(sum / numericPools.length);
+}
+
+export function minRemainingPct(pools: ModelPoolSnapshot[]): number | null {
+  const numericPools = pools.filter((p) => typeof p.remainingPct === 'number' && Number.isFinite(p.remainingPct));
+  if (numericPools.length === 0) {
+    return null;
+  }
+  return Math.min(...numericPools.map((p) => p.remainingPct ?? 100));
 }
 
 export function formatCurrency(amount: number, currency = 'USD'): string {

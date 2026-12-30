@@ -8,6 +8,13 @@
     "compile": "bun --filter \"./extensions/*\" compile",
     "watch": "bun --filter \"./extensions/*\" watch",
     "package": "bun --filter \"./extensions/*\" package",
+    "typecheck": "bun --filter \"./extensions/*\" typecheck",
+    "test": "bun run --cwd extensions/quotadeck test && bun run --cwd extensions/mddeck test",
+    "lint": "bunx biome lint",
+    "lint:fix": "bunx biome lint --write",
+    "format": "bunx biome format --write",
+    "screenshots:quotadeck": "node scripts/capture-quotadeck-screenshots.mjs",
+    "screenshots:mddeck": "node scripts/capture-mddeck-screenshots.mjs",
     "reinstall": "bash scripts/reinstall-extensions.sh"
   },
   "repository": {
@@ -15,6 +22,7 @@
     "url": "https://github.com/ChuBu0012/vscode-extension"
   },
   "devDependencies": {
+    "@biomejs/biome": "^2.6.12",
     "@vscode/vsce": "^3.2.1"
   }
 }

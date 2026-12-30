@@ -20,6 +20,8 @@ export interface MarkDeckConfig {
   trustedIframeHosts: string[];
   customCss: string;
   customCssPath: string;
+  /** True when customCssPath originated from workspace/folder settings rather than User Global settings. */
+  customCssPathFromWorkspace?: boolean;
 }
 
 export interface TocItem {
